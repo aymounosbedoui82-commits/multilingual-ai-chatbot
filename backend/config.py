@@ -1,0 +1,36 @@
+"""Settings, read from environment variables (and the optional .env file)."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+
+@dataclass(frozen=True)
+class Settings:
+    # "ollama" (free, local) or "openai" (any OpenAI-compatible API: OpenAI, Groq...)
+    llm_provider: str = os.getenv("LLM_PROVIDER", "ollama").lower()
+
+    ollama_url: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    ollama_embed_model: str = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
+
+    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
+    openai_base_url: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    openai_model: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    openai_embed_model: str = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
+
+    telegram_token: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+
+    db_path: str = os.getenv("DB_PATH", str(BASE_DIR / "data" / "conversations.db"))
+    knowledge_file: str = os.getenv("KNOWLEDGE_FILE", str(BASE_DIR / "knowledge" / "clinic.md"))
+
+    history_turns: int = int(os.getenv("HISTORY_TURNS", "6"))
+    top_k: int = int(os.getenv("TOP_K", "4"))
+
+
+settings = Settings()
