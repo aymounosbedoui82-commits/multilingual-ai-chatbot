@@ -2,29 +2,39 @@
 
 An AI customer-service assistant that answers in **Arabic, French and English** from a business's own information. The demo plays the receptionist of a fictional dental clinic; swap one Markdown file to adapt it to any business.
 
+## Demo
+
+<p align="center">
+  <img src="docs/telegram.jpg" alt="Telegram bot answering a question written in Tunisian Arabic" width="300">
+  &nbsp;&nbsp;
+  <img src="docs/app.jpg" alt="Flutter app answering in Arabic, French and English" width="300">
+</p>
+<p align="center"><em>Left: the Telegram bot understands a question in Tunisian dialect. Right: the Flutter app switches between Arabic, French and English in one conversation.</em></p>
+
+## How it works
+
 One Python core serves two front ends:
 
-```
-            ┌──────────────────┐
-Telegram ──▶│ telegram_bot.py  │──┐
-            └──────────────────┘  │   ┌──────────────┐    ┌──────────────────────┐
-                                  ├──▶│ assistant.py │──▶ │ LLM: Ollama (local)  │
-            ┌──────────────────┐  │   │  RAG + memory│    │ or any OpenAI-       │
-Flutter ───▶│ api.py (FastAPI) │──┘   └──────────────┘    │ compatible API       │
- app        └──────────────────┘        │        │        └──────────────────────┘
-                                knowledge/   SQLite
-                                clinic.md   conversations
+```mermaid
+flowchart LR
+    TG["Telegram users"] --> BOT["telegram_bot.py"]
+    APP["Flutter app"] --> API["api.py<br/>FastAPI"]
+    BOT --> CORE["assistant.py<br/>language detection · RAG · memory"]
+    API --> CORE
+    CORE --> LLM["LLM<br/>Ollama (local) or<br/>OpenAI-compatible API"]
+    CORE --> KB["knowledge/clinic.md"]
+    CORE --> DB[("SQLite<br/>conversations")]
 ```
 
 ## Features
 
-- **Three languages**: replies in the customer's language, including Tunisian and other Arabic dialects (answered in simple Arabic).
+- **Three languages**: each message is answered in its own language, even when the customer switches mid-conversation. Tunisian and other Arabic dialects are understood and answered in simple Arabic.
 - **Answers from your own data (RAG)**: the knowledge file is split into sections, embedded, and only the relevant sections are sent to the model. No invented prices or opening hours.
 - **Conversation memory**: each user keeps their own short history in SQLite.
 - **Local or cloud model**: free local models with Ollama, or OpenAI / Groq / any OpenAI-compatible API by changing one setting.
 - **Two channels, one brain**: a Telegram bot and a REST API used by the Flutter app (and usable by a website widget).
 - **Flutter app**: chat UI with right-to-left display for Arabic, suggestions and conversation reset.
-- **Tested**: 15 backend tests run with a fake model, no API key needed.
+- **Tested**: 23 backend tests run with a fake model, no API key needed.
 
 ## Project structure
 
