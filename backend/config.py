@@ -18,6 +18,9 @@ class Settings:
     ollama_url: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
     ollama_embed_model: str = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
+    # On a small GPU (6 GB) the two models do not fit together, and Ollama reloads them for every
+    # message. The embedding model is small, so it runs on the CPU. Set to 0 on a larger GPU.
+    ollama_embed_on_cpu: bool = os.getenv("OLLAMA_EMBED_ON_CPU", "1") == "1"
 
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     openai_base_url: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")

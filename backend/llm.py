@@ -20,10 +20,11 @@ class LLMClient(Protocol):
 
 
 class OllamaClient:
-    def __init__(self, url: str, model: str, embed_model: str, timeout: float = 180.0):
+    def __init__(self, url: str, model: str, embed_model: str, embed_on_cpu: bool = True, timeout: float = 180.0):
         self.url = url.rstrip("/")
         self.model = model
         self.embed_model = embed_model
+        self.embed_on_cpu = embed_on_cpu
         self.timeout = timeout
 
     async def chat(self, messages: list[dict]) -> str:
@@ -40,7 +41,10 @@ class OllamaClient:
             raise LLMError(f"Unexpected Ollama response: {data}") from exc
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
-        data = await self._post("/api/embed", {"model": self.embed_model, "input": texts})
+        payload = {"model": self.embed_model, "input": texts}
+        if self.embed_on_cpu:
+            payload["options"] = {"num_gpu": 0}  # keep the GPU for the chat model
+        data = await self._post("/api/embed", payload)
         try:
             return data["embeddings"]
         except (KeyError, TypeError) as exc:
@@ -95,7 +99,9 @@ class OpenAICompatibleClient:
 
 def build_client(settings: Settings) -> LLMClient:
     if settings.llm_provider == "ollama":
-        return OllamaClient(settings.ollama_url, settings.ollama_model, settings.ollama_embed_model)
+        return OllamaClient(
+            settings.ollama_url, settings.ollama_model, settings.ollama_embed_model, settings.ollama_embed_on_cpu
+        )
     if settings.llm_provider == "openai":
         return OpenAICompatibleClient(
             settings.openai_api_key,

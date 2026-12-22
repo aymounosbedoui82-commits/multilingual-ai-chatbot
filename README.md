@@ -34,7 +34,8 @@ flowchart LR
 - **Local or cloud model**: free local models with Ollama, or OpenAI / Groq / any OpenAI-compatible API by changing one setting.
 - **Two channels, one brain**: a Telegram bot and a REST API used by the Flutter app (and usable by a website widget).
 - **Flutter app**: chat UI with right-to-left display for Arabic, suggestions and conversation reset.
-- **Tested**: 23 backend tests run with a fake model, no API key needed.
+- **Tested**: 60 backend tests run with a fake model, no API key needed.
+- **Evaluated**: 20 questions in Arabic, Tunisian, French and English measure the real models (see [Evaluation](#evaluation)).
 
 ## Project structure
 
@@ -47,6 +48,7 @@ backend/
   api.py            FastAPI: POST /chat, POST /reset, GET /health
   telegram_bot.py   Telegram bot (/start, /reset, free text)
   knowledge/clinic.md
+  eval/             20 questions, scoring rules, evaluation script
   tests/
 app/                Flutter client (lib/, test/)
 ```
@@ -79,6 +81,35 @@ flutter pub get
 flutter run                                         # Android emulator
 flutter run --dart-define=API_URL=http://YOUR_PC_IP:8000   # real phone on the same Wi-Fi
 ```
+
+## Evaluation
+
+`backend/eval` asks the real models 20 questions (5 in Arabic, 5 in Tunisian, 5 in French, 5 in English) and checks four things: the right section was found, the expected facts are in the answer, the language is right, and nothing known to be false was added.
+
+```bash
+cd backend
+python eval/run_eval.py --runs 3         # full evaluation, needs Ollama
+python eval/run_eval.py --retrieval-only # search only, fast
+```
+
+Results on 22 December 2026, 3 runs per question, RTX 3050 laptop GPU (6 GB):
+
+| | Qwen 2.5 7B | Gemma 3 4B |
+|---|---|---|
+| Right section in the top 4 | 18/18 | 18/18 |
+| Correct answers | 50/60 (83%) | 49/60 (82%) |
+| Arabic | 14/15 | 14/15 |
+| Tunisian | 7/15 | 6/15 |
+| French | 14/15 | 14/15 |
+| English | 15/15 | 15/15 |
+
+What the evaluation showed:
+
+- **Read the answers, not only the score.** The first scorer gave 53/60 and 58/60. Reading all 120 answers showed that it accepted some wrong ones, so the rules were made stricter and the same answers were scored again. Some rules come from these observed errors, so the test set is not independent.
+- **Search is not the problem.** The right section is always found. The errors come from how small models read Tunisian and write Arabic.
+- **A 12x speed-up.** The chat and embedding models did not fit together in 6 GB, so Ollama reloaded them for every message. Running the embedding model on the CPU cut the average answer from 22.5 s to 1.9 s (Qwen, 20 questions). On a larger GPU, set `OLLAMA_EMBED_ON_CPU=0`.
+
+Next: better Tunisian, measured on new questions written by a native speaker.
 
 ## Adapt it to another business
 

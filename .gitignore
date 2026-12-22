@@ -1,6 +1,7 @@
 # Secrets and local data
 backend/.env
 backend/data/
+backend/eval/results/
 *.db
 
 # Python

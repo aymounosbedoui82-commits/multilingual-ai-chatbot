@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 import api
 from assistant import FALLBACK_REPLY, Assistant, detect_language, is_arabic
-from llm import LLMError
+from llm import LLMError, OllamaClient
 from memory import ConversationStore
 from rag import KnowledgeBase, load_chunks
 
@@ -178,3 +178,17 @@ def test_api_endpoints(monkeypatch):
         assert assistant.store.recent("api:phone-1", 5) == []
 
         assert client.post("/chat", json={"user_id": "phone-1", "message": ""}).status_code == 422
+
+
+@pytest.mark.parametrize("on_cpu, options", [(True, {"num_gpu": 0}), (False, None)])
+def test_embedding_model_can_stay_off_the_gpu(on_cpu, options):
+    client = OllamaClient("http://localhost:11434", "chat", "embed", embed_on_cpu=on_cpu)
+    sent = {}
+
+    async def fake_post(path, payload):
+        sent.update(payload)
+        return {"embeddings": [[1.0]]}
+
+    client._post = fake_post
+    assert asyncio.run(client.embed(["hi"])) == [[1.0]]
+    assert sent.get("options") == options
