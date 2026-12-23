@@ -81,7 +81,7 @@ async def check_answer(assistant: Assistant, case: dict, run: int, knowledge: st
     start = time.perf_counter()
     reply = await assistant.answer(f"eval-{case['id']}-{run}", case["question"])  # new user = empty history
     seconds = time.perf_counter() - start
-    if reply == FALLBACK_REPLY:
+    if reply.startswith(FALLBACK_REPLY):
         raise SystemExit("The chat model did not answer. Is Ollama running, and is the model installed?")
 
     return {"reply": reply, "seconds": seconds, "problems": find_problems(case, reply, knowledge)}
@@ -136,7 +136,7 @@ async def evaluate(llm, runs: int = 1, retrieval_only: bool = False, k: int = se
     await kb.build()
     if kb.vectors is None:
         raise SystemExit("No embeddings, so retrieval cannot be measured. Start Ollama, then: ollama pull bge-m3")
-    assistant = Assistant(llm, kb, ConversationStore(":memory:"), settings.history_turns, k)
+    assistant = Assistant(llm, kb, ConversationStore(":memory:"), settings.history_turns, k, settings.emergency_number)
 
     rows = []
     for number, case in enumerate(cases, 1):

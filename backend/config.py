@@ -16,7 +16,7 @@ class Settings:
     llm_provider: str = os.getenv("LLM_PROVIDER", "ollama").lower()
 
     ollama_url: str = os.getenv("OLLAMA_URL", "http://localhost:11434")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "gemma3:4b")
     ollama_embed_model: str = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
     # On a small GPU (6 GB) the two models do not fit together, and Ollama reloads them for every
     # message. The embedding model is small, so it runs on the CPU. Set to 0 on a larger GPU.
@@ -31,6 +31,9 @@ class Settings:
 
     db_path: str = os.getenv("DB_PATH", str(BASE_DIR / "data" / "conversations.db"))
     knowledge_file: str = os.getenv("KNOWLEDGE_FILE", str(BASE_DIR / "knowledge" / "clinic.md"))
+
+    # Added to the reply when the customer mentions pain, swelling or bleeding. Empty = off.
+    emergency_number: str = os.getenv("EMERGENCY_NUMBER", "190")
 
     history_turns: int = int(os.getenv("HISTORY_TURNS", "6"))
     top_k: int = int(os.getenv("TOP_K", "4"))

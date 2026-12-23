@@ -6,6 +6,7 @@ import logging
 import re
 
 from config import Settings
+from emergency import is_emergency, with_emergency_number
 from llm import LLMClient, LLMError, build_client
 from memory import ConversationStore
 from rag import KnowledgeBase, load_chunks
@@ -16,9 +17,9 @@ SYSTEM_PROMPT = """You are the virtual receptionist of Clinique Dentaire Yasmine
 
 Rules:
 - Answer ONLY with the clinic information below. If the answer is not there, say so politely and suggest calling the reception.
-- Reply in the language of the customer's last message: Arabic, French or English. If the customer writes in Tunisian or another Arabic dialect, reply in simple Arabic.
-- Be warm and short: 4 sentences at most.
-- Never invent prices, opening hours or services.
+- Reply in the language of the customer's last message: Arabic, French or English. If the customer writes in an Arabic dialect, reply in simple Arabic.
+- Answer only the question, in 1 or 2 short sentences. Keep the conditions that go with the answer, such as a minimum notice, but no other details.
+- Never invent prices, opening hours, services, payment methods or medical advice. If a treatment is not in the information below, say that you have no information about it, and do not propose another one instead.
 - Never give a medical diagnosis. For pain, swelling or bleeding, advise calling the clinic or the emergency number.
 
 Clinic information:
@@ -27,6 +28,8 @@ Clinic information:
 # Sent just before the customer's message. Small local models tend to keep the language
 # of the previous replies, so the instruction is repeated at the end, where it weighs most.
 LANGUAGE_INSTRUCTION = "The customer's next message is in {language}. Reply only in {language}, whatever language was used before."
+# Only added for Arabic: in the general rules, an Arabic example leaks into French replies.
+ARABIC_INSTRUCTION = " Write every word in Arabic letters, and prices like this: 40 دينار."
 LANGUAGE_NAMES = {"ar": "Arabic", "fr": "French", "en": "English"}
 
 _FRENCH_WORDS = {
@@ -75,12 +78,13 @@ def detect_language(text: str) -> str | None:
 
 
 class Assistant:
-    def __init__(self, llm: LLMClient, kb: KnowledgeBase, store: ConversationStore, history_turns: int = 6, top_k: int = 4):
+    def __init__(self, llm: LLMClient, kb: KnowledgeBase, store: ConversationStore, history_turns: int = 6, top_k: int = 4, emergency_number: str = ""):
         self.llm = llm
         self.kb = kb
         self.store = store
         self.history_turns = history_turns
         self.top_k = top_k
+        self.emergency_number = emergency_number
 
     async def answer(self, user_id: str, text: str) -> str:
         text = text.strip()
@@ -88,21 +92,27 @@ class Assistant:
             return ""
 
         chunks = await self.kb.search(text, self.top_k)
+        language = detect_language(text)
         system = SYSTEM_PROMPT.format(context="\n\n".join(c.as_context() for c in chunks))
         messages = [{"role": "system", "content": system}]
         messages += self.store.recent(user_id, self.history_turns)
-        language = detect_language(text)
         if language:
-            name = LANGUAGE_NAMES[language]
-            messages.append({"role": "system", "content": LANGUAGE_INSTRUCTION.format(language=name)})
+            instruction = LANGUAGE_INSTRUCTION.format(language=LANGUAGE_NAMES[language])
+            if language == "ar":
+                instruction += ARABIC_INSTRUCTION
+            messages.append({"role": "system", "content": instruction})
         messages.append({"role": "user", "content": text})
+        emergency = is_emergency(text)
 
         try:
             reply = await self.llm.chat(messages)
         except LLMError as exc:
             log.error("LLM error for %s: %s", user_id, exc)
-            return FALLBACK_REPLY
+            # A patient in pain still gets the number when the model is down.
+            return with_emergency_number(FALLBACK_REPLY, language, self.emergency_number) if emergency else FALLBACK_REPLY
 
+        if emergency:
+            reply = with_emergency_number(reply, language, self.emergency_number)
         self.store.add(user_id, "user", text)
         self.store.add(user_id, "assistant", reply)
         return reply
@@ -116,4 +126,4 @@ async def create_assistant(settings: Settings) -> Assistant:
     kb = KnowledgeBase(load_chunks(settings.knowledge_file), llm)
     await kb.build()
     store = ConversationStore(settings.db_path)
-    return Assistant(llm, kb, store, settings.history_turns, settings.top_k)
+    return Assistant(llm, kb, store, settings.history_turns, settings.top_k, settings.emergency_number)

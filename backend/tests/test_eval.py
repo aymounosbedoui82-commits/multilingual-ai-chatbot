@@ -59,8 +59,8 @@ def problems_of(case_id, reply):
     "case_id, reply",
     [  # Real answers of gemma3:4b that the first scorer accepted
         ("fr-unknown-veneers", "Les facettes dentaires sont réalisées par le dentiste. Veuillez appeler la clinique."),
-        ("tn-cleaning-price", "تبييز التنظيف بالمنظفات يتكلف 80 دين تونس."),
-        ("tn-cnam", "نعم، نعمل بالتعاون مع الكنام. كما نقبل الشيكات البنكية."),
+        ("ar-cleaning-price", "تبييز التنظيف بالمنظفات يتكلف 80 دين تونس."),
+        ("ar-cnam", "نعم، نعمل بالتعاون مع الكنام. كما نقبل الشيكات البنكية."),
     ],
 )
 def test_real_bad_answers_are_rejected(case_id, reply):
@@ -71,9 +71,9 @@ def test_real_bad_answers_are_rejected(case_id, reply):
     "case_id, reply",
     [
         ("fr-unknown-veneers", "Je suis désolé, mais cette information n'est pas disponible."),
-        ("tn-cleaning-price", "تنظيف السنين يكلف 80 دينارًا تونسيًا."),
+        ("ar-cleaning-price", "تنظيف السنين يكلف 80 دينارًا تونسيًا."),
         ("ar-first-visit", "عليك أن تحضر معك هويتك الوطنية وصور الأشعة."),
-        ("tn-sunday", "لا، العيادة مغلقة يوم الأحد والأعياد الرسمية."),
+        ("ar-sunday", "لا، العيادة مغلقة يوم الأحد والأعياد الرسمية."),
     ],
 )
 def test_real_good_answers_are_accepted(case_id, reply):
@@ -140,7 +140,9 @@ def test_wrong_language_is_rejected(reply, expected):
 
 def test_a_useless_bot_fails():
     rows = asyncio.run(run_eval.evaluate(FakeLLM("The weather is nice today.")))
-    assert not any(not a["problems"] for r in rows for a in r["answers"])
+    passed = {r["case"]["id"] for r in rows for a in r["answers"] if not a["problems"]}
+    # The emergency number comes from the code (emergency.py), so these cases pass even with a bad model.
+    assert passed <= {"fr-pain-at-night", "en-no-diagnosis"}
 
 
 def test_no_score_without_embeddings():

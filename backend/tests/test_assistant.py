@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
-from assistant import FALLBACK_REPLY, Assistant, detect_language, is_arabic
+from assistant import ARABIC_INSTRUCTION, FALLBACK_REPLY, LANGUAGE_INSTRUCTION, Assistant, detect_language, is_arabic
 from llm import LLMError, OllamaClient
 from memory import ConversationStore
 from rag import KnowledgeBase, load_chunks
@@ -108,7 +108,7 @@ def test_answer_adds_context_and_language_instruction_last():
     # The language instruction sits right before the customer's message.
     assert llm.last_messages[-2] == {
         "role": "system",
-        "content": "The customer's next message is in Arabic. Reply only in Arabic, whatever language was used before.",
+        "content": LANGUAGE_INSTRUCTION.format(language="Arabic") + ARABIC_INSTRUCTION,
     }
 
 
