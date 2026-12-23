@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import re
 
+from booking import BookingDesk
 from config import Settings
-from emergency import is_emergency, with_emergency_number
+from emergency import is_emergency, is_own_pain, with_care, with_emergency_number, with_sympathy
 from llm import LLMClient, LLMError, build_client
 from memory import ConversationStore
 from rag import KnowledgeBase, load_chunks
@@ -80,22 +81,36 @@ def detect_language(text: str) -> str | None:
 
 
 class Assistant:
-    def __init__(self, llm: LLMClient, kb: KnowledgeBase, store: ConversationStore, history_turns: int = 6, top_k: int = 4, emergency_number: str = ""):
+    def __init__(self, llm: LLMClient, kb: KnowledgeBase, store: ConversationStore, history_turns: int = 6, top_k: int = 4, emergency_number: str = "", booking: BookingDesk | None = None):
         self.llm = llm
         self.kb = kb
         self.store = store
         self.history_turns = history_turns
         self.top_k = top_k
         self.emergency_number = emergency_number
+        self.booking = booking
 
     async def answer(self, user_id: str, text: str) -> str:
         text = text.strip()
         if not text:
             return ""
+
+        booking = self.booking.handle(user_id, text, detect_language(text)) if self.booking else None
+        if booking and booking.is_question:
+            return f"{await self._ask_model(user_id, text)}\n\n{booking.text}"
+        if booking and is_emergency(text):
+            language = detect_language(text)
+            return with_emergency_number(with_sympathy(booking.text, language), language, self.emergency_number)
+        if booking:
+            return booking.text
+
         small_talk = small_talk_reply(text)
         if small_talk:
             return small_talk
+        reply = await self._ask_model(user_id, text)
+        return with_care(reply, detect_language(text)) if self.booking and is_own_pain(text) else reply
 
+    async def _ask_model(self, user_id: str, text: str) -> str:
         chunks = await self.kb.search(text, self.top_k)
         language = detect_language(text)
         system = SYSTEM_PROMPT.format(context="\n\n".join(c.as_context() for c in chunks))
@@ -128,6 +143,8 @@ class Assistant:
 
     def reset(self, user_id: str) -> None:
         self.store.clear(user_id)
+        if self.booking:
+            self.booking.clear(user_id)
 
 
 async def create_assistant(settings: Settings) -> Assistant:
@@ -140,4 +157,4 @@ async def create_assistant(settings: Settings) -> Assistant:
     kb = KnowledgeBase(load_chunks(settings.knowledge_file), llm)
     await kb.build()
     store = ConversationStore(settings.db_path)
-    return Assistant(llm, kb, store, settings.history_turns, settings.top_k, settings.emergency_number)
+    return Assistant(llm, kb, store, settings.history_turns, settings.top_k, settings.emergency_number, BookingDesk(settings.db_path))

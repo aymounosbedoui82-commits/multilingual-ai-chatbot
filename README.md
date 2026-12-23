@@ -19,24 +19,25 @@ One Python core serves two front ends:
 flowchart LR
     TG["Telegram users"] --> BOT["telegram_bot.py"]
     APP["Flutter app"] --> API["api.py<br/>FastAPI"]
-    BOT --> CORE["assistant.py<br/>language detection · RAG · memory"]
+    BOT --> CORE["assistant.py<br/>language detection · booking · RAG · memory"]
     API --> CORE
     CORE --> LLM["LLM<br/>Ollama (local) or<br/>OpenAI-compatible API"]
     CORE --> KB["knowledge/clinic.md"]
-    CORE --> DB[("SQLite<br/>conversations")]
+    CORE --> DB[("SQLite<br/>conversations · requests")]
 ```
 
 ## Features
 
 - **Three languages**: each message is answered in its own language, even when the customer switches mid-conversation. Arabic means standard Arabic: dialects are not supported yet.
 - **Answers from your own data (RAG)**: the knowledge file is split into sections, embedded, and only the relevant sections are sent to the model.
+- **Appointment requests**: day, time, name, phone, confirmation, in the three languages. The code decides every step, not the model: closed days, times outside opening hours and full slots are refused. Questions asked in the middle are answered, then the booking continues.
 - **Conversation memory**: each user keeps their own short history in SQLite.
 - **Local or cloud model**: free local models with Ollama, or OpenAI / Groq / any OpenAI-compatible API by changing one setting.
 - **Two channels, one brain**: a Telegram bot and a REST API used by the Flutter app (and usable by a website widget).
 - **Flutter app**: chat UI with right-to-left display for Arabic, suggestions and conversation reset.
 - **Emergency number in the code**: when a message mentions pain, swelling or bleeding, the number is added even if the model forgets it or is offline.
 - **Greetings and thanks** get an instant fixed reply in the right language, without calling the model.
-- **Tested**: 90 backend tests run with a fake model, no API key needed.
+- **Tested**: 191 backend tests run with a fake model, no API key needed.
 - **Evaluated**: 24 questions in Arabic, French and English measure the real models (see [Evaluation](#evaluation)).
 
 ## Project structure
@@ -44,6 +45,7 @@ flowchart LR
 ```
 backend/
   assistant.py      prompt, language handling, history, fallback
+  booking.py        appointment requests; run it to list the saved ones
   emergency.py      adds the emergency number when a patient needs it
   small_talk.py     fixed replies to greetings and thanks
   rag.py            knowledge sections + embedding search
@@ -118,11 +120,11 @@ What the evaluation showed:
 - **Safety belongs in the code.** One change in the instructions made the model forget the emergency number for a patient in pain at night. The number is now added by `emergency.py`.
 - **A 12x speed-up.** The chat and embedding models did not fit together in 6 GB, so Ollama reloaded them for every message. Running the embedding model on the CPU cut the average answer from 22.5 s to 1.9 s (Qwen, 20 questions). On a larger GPU, set `OLLAMA_EMBED_ON_CPU=0`.
 
-Known limits: a vague question ("the price of a repair") does not always get prices, and the model once invented an upper age limit for children. Tunisian dialect was tested too, and was not reliable enough to keep.
+Known limits: a vague question ("the price of a repair") does not always get prices, and the model once invented an upper age limit for children. Tunisian dialect was tested too, and was not reliable enough to keep. Appointment requests are only saved for now: staff are not notified yet, and the calendar knows the fixed public holidays but not the religious ones, whose dates move every year. The evaluation does not cover booking, which has its own tests.
 
 ## Adapt it to another business
 
-Edit `backend/knowledge/clinic.md` (one `## ` section per topic), the first line of `SYSTEM_PROMPT` in `assistant.py`, and the fixed replies in `small_talk.py`. Restart the bot and the API.
+Edit `backend/knowledge/clinic.md` (one `## ` section per topic), the first line of `SYSTEM_PROMPT` in `assistant.py`, the opening hours at the top of `booking.py`, and the fixed replies in `small_talk.py`. Restart the bot and the API.
 
 ## Tech stack
 
