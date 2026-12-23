@@ -78,8 +78,11 @@ def find_problems(case: dict, reply: str, knowledge: str) -> list[str]:
 
 
 async def check_answer(assistant: Assistant, case: dict, run: int, knowledge: str) -> dict:
+    user = f"eval-{case['id']}-{run}"  # new user = empty history
+    for earlier in case.get("history", []):
+        await assistant.answer(user, earlier)
     start = time.perf_counter()
-    reply = await assistant.answer(f"eval-{case['id']}-{run}", case["question"])  # new user = empty history
+    reply = await assistant.answer(user, case["question"])
     seconds = time.perf_counter() - start
     if reply.startswith(FALLBACK_REPLY):
         raise SystemExit("The chat model did not answer. Is Ollama running, and is the model installed?")

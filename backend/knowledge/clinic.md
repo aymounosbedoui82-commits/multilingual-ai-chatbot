@@ -8,9 +8,9 @@ The team speaks Arabic, French and English.
 This is a fictional clinic created to demonstrate the assistant.
 
 ## Opening hours
-Monday to Friday: 8:30 to 18:00.
-Saturday: 8:30 to 13:00.
-Sunday and public holidays: closed.
+Monday to Friday (lundi à vendredi, من الاثنين إلى الجمعة): 8:30 to 18:00.
+Saturday (samedi, السبت): 8:30 to 13:00.
+Sunday and public holidays (dimanche et jours fériés, الأحد والعطل الرسمية): closed.
 During Ramadan: Monday to Saturday, 9:00 to 15:00.
 
 ## Address and access
@@ -36,7 +36,7 @@ The final price is confirmed by the dentist after the examination.
 ## Appointments
 Appointments can be booked by phone or WhatsApp on +216 00 000 000, from Monday to Saturday during opening hours.
 Please arrive 10 minutes early for your first visit.
-To cancel or move an appointment, please call at least 24 hours before.
+To cancel or move an appointment, call +216 00 000 000 at least 24 hours before the appointment.
 
 ## First visit
 Bring your national ID card, your insurance card if you have one, and any recent dental X-rays.

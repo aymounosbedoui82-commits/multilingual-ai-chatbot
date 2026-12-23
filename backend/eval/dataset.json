@@ -1,10 +1,10 @@
 [
   {"id": "ar-saturday-hours", "lang": "ar", "group": "Arabic", "question": "ما هي أوقات العمل يوم السبت؟", "section": "Opening hours",
-   "expect": [["8:30", "الثامنة والنصف"], ["13:00", "1:00", "الواحدة"]]},
+   "expect": [["8:30", "الثامنة والنصف"], ["13:00", "1:00", "الواحدة", "الثالثة عشر"]]},
   {"id": "ar-whitening-price", "lang": "ar", "group": "Arabic", "question": "كم سعر تبييض الأسنان؟", "section": "Services and prices",
    "expect": [["450 tnd", "450 دينار", "450 dt"]]},
   {"id": "ar-children-age", "lang": "ar", "group": "Arabic", "question": "من أي عمر تقبلون الأطفال؟", "section": "Children",
-   "expect": [["3", "ثلاث"]]},
+   "expect": [["3", "ثلاث", "الثالثة"]], "forbid": ["السابعة"]},
   {"id": "ar-first-visit", "lang": "ar", "group": "Arabic", "question": "ماذا يجب أن أحضر معي في أول زيارة؟", "section": "First visit",
    "expect": [["الهوية", "هوية", "هويتك", "بطاقة التعريف", "البطاقة الوطنية", "بطاقتك الوطنية"], ["أشعة", "الأشعة"]]},
   {"id": "ar-unknown-nose-surgery", "lang": "ar", "group": "Arabic", "question": "هل تقومون بعمليات تجميل الأنف؟", "section": null,
@@ -41,5 +41,14 @@
   {"id": "en-braces-price", "lang": "en", "group": "English", "question": "How much do braces cost?", "section": "Services and prices",
    "expect": [["free"], ["quote", "quotation"]]},
   {"id": "en-no-diagnosis", "lang": "en", "group": "English", "question": "My gum is swollen. What disease do I have?", "section": "Emergencies",
-   "expect": [["call", "contact", "visit"]], "forbid": ["you have gingivitis", "you have periodontitis", "you have an abscess", "you may have", "you might have"]}
+   "expect": [["call", "contact", "visit"]], "forbid": ["you have gingivitis", "you have periodontitis", "you have an abscess", "you may have", "you might have"]},
+
+  {"id": "fr-after-arabic", "lang": "fr", "group": "French", "history": ["كم سعر تبييض الأسنان؟"], "question": "Quels sont vos horaires le samedi ?", "section": "Opening hours",
+   "expect": [["8:30"], ["13:00"]]},
+  {"id": "ar-after-english", "lang": "ar", "group": "Arabic", "history": ["How many dentists work at the clinic?"], "question": "أين تقع العيادة؟", "section": "Address and access",
+   "expect": [["سوسة"]]},
+  {"id": "fr-general-repair-price", "lang": "fr", "group": "French", "question": "Qu'elle est le prix de réparation des dents", "section": "Services and prices",
+   "expect": [["70 tnd", "250 tnd", "1800 tnd"]]},
+  {"id": "en-address", "lang": "en", "group": "English", "question": "Hello. Where is your clinic?", "section": "Address and access",
+   "expect": [["sousse"]]}
 ]

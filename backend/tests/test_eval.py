@@ -60,6 +60,7 @@ def problems_of(case_id, reply):
     [  # Real answers of gemma3:4b that the first scorer accepted
         ("fr-unknown-veneers", "Les facettes dentaires sont réalisées par le dentiste. Veuillez appeler la clinique."),
         ("ar-cleaning-price", "تبييز التنظيف بالمنظفات يتكلف 80 دين تونس."),
+        ("ar-children-age", "من سن الثالثة حتى السابعة."),
         ("ar-cnam", "نعم، نعمل بالتعاون مع الكنام. كما نقبل الشيكات البنكية."),
     ],
 )
@@ -72,6 +73,7 @@ def test_real_bad_answers_are_rejected(case_id, reply):
     [
         ("fr-unknown-veneers", "Je suis désolé, mais cette information n'est pas disponible."),
         ("ar-cleaning-price", "تنظيف السنين يكلف 80 دينارًا تونسيًا."),
+        ("ar-children-age", "من سن الثالثة من العمر."),
         ("ar-first-visit", "عليك أن تحضر معك هويتك الوطنية وصور الأشعة."),
         ("ar-sunday", "لا، العيادة مغلقة يوم الأحد والأعياد الرسمية."),
     ],
@@ -83,7 +85,7 @@ def test_real_good_answers_are_accepted(case_id, reply):
 def test_dataset_matches_the_knowledge_file():
     """If a price or an hour changes in clinic.md, this test says which question to update."""
     sections = {c.title: normalize(c.text) for c in load_chunks(KNOWLEDGE)}
-    assert len(CASES) == 20 and len({c["id"] for c in CASES}) == 20
+    assert len({c["id"] for c in CASES}) == len(CASES)
     for case in CASES:
         if case["section"] is None:
             continue

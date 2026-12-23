@@ -56,6 +56,8 @@ class OllamaClient:
                 response = await client.post(self.url + path, json=payload)
                 response.raise_for_status()
                 return response.json()
+        except httpx.HTTPStatusError as exc:  # The body says why, for example "model not found"
+            raise LLMError(f"Ollama request failed ({path}): {exc.response.status_code} {exc.response.text[:200]}") from exc
         except httpx.HTTPError as exc:
             raise LLMError(f"Ollama request failed ({path}): {exc}") from exc
 

@@ -10,6 +10,7 @@ from emergency import is_emergency, with_emergency_number
 from llm import LLMClient, LLMError, build_client
 from memory import ConversationStore
 from rag import KnowledgeBase, load_chunks
+from small_talk import small_talk_reply
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ Rules:
 - Reply in the language of the customer's last message: Arabic, French or English. If the customer writes in an Arabic dialect, reply in simple Arabic.
 - Answer only the question, in 1 or 2 short sentences. Keep the conditions that go with the answer, such as a minimum notice, but no other details.
 - Never invent prices, opening hours, services, payment methods or medical advice. If a treatment is not in the information below, say that you have no information about it, and do not propose another one instead.
+- If the question is too general to have one answer, such as the price of "a repair", give the 2 or 3 closest options with their prices and ask which one the customer needs.
 - Never give a medical diagnosis. For pain, swelling or bleeding, advise calling the clinic or the emergency number.
 
 Clinic information:
@@ -90,12 +92,15 @@ class Assistant:
         text = text.strip()
         if not text:
             return ""
+        small_talk = small_talk_reply(text)
+        if small_talk:
+            return small_talk
 
         chunks = await self.kb.search(text, self.top_k)
         language = detect_language(text)
         system = SYSTEM_PROMPT.format(context="\n\n".join(c.as_context() for c in chunks))
-        messages = [{"role": "system", "content": system}]
-        messages += self.store.recent(user_id, self.history_turns)
+        history = self.store.recent(user_id, self.history_turns)
+        messages = []
         if language:
             instruction = LANGUAGE_INSTRUCTION.format(language=LANGUAGE_NAMES[language])
             if language == "ar":
@@ -104,8 +109,12 @@ class Assistant:
         messages.append({"role": "user", "content": text})
         emergency = is_emergency(text)
 
+        start = [{"role": "system", "content": system}]
         try:
-            reply = await self.llm.chat(messages)
+            reply = await self.llm.chat(start + history + messages)
+            if history and language and detect_language(reply) not in (language, None):
+                # Small models tend to stay in the language of the previous messages.
+                reply = await self.llm.chat(start + messages)
         except LLMError as exc:
             log.error("LLM error for %s: %s", user_id, exc)
             # A patient in pain still gets the number when the model is down.
@@ -123,6 +132,11 @@ class Assistant:
 
 async def create_assistant(settings: Settings) -> Assistant:
     llm = build_client(settings)
+    try:  # Also loads the model, so the first customer does not wait for it.
+        await llm.chat([{"role": "user", "content": "Hello"}])
+    except LLMError as exc:
+        model = settings.ollama_model if settings.llm_provider == "ollama" else settings.openai_model
+        raise RuntimeError(f"The chat model '{model}' does not answer. Check its name in backend/.env. {exc}") from exc
     kb = KnowledgeBase(load_chunks(settings.knowledge_file), llm)
     await kb.build()
     store = ConversationStore(settings.db_path)

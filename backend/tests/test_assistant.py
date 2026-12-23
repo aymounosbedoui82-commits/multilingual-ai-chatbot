@@ -123,13 +123,13 @@ def test_language_switch_after_arabic_history():
 
 def test_answer_keeps_history_per_user():
     assistant, llm = make_assistant()
-    asyncio.run(assistant.answer("u1", "Hello"))
-    asyncio.run(assistant.answer("u2", "Bonjour"))
+    asyncio.run(assistant.answer("u1", "Do you have parking?"))
+    asyncio.run(assistant.answer("u2", "Avez-vous un parking ?"))
     asyncio.run(assistant.answer("u1", "What are your hours?"))
     roles = [m["role"] for m in llm.last_messages]
     contents = [m["content"] for m in llm.last_messages]
     assert roles == ["system", "user", "assistant", "system", "user"]
-    assert "Hello" in contents and "Bonjour" not in contents
+    assert "Do you have parking?" in contents and "Avez-vous un parking ?" not in contents
 
 
 def test_history_is_limited_to_the_last_turns():
@@ -142,13 +142,13 @@ def test_history_is_limited_to_the_last_turns():
 
 def test_llm_failure_returns_fallback_and_stores_nothing():
     assistant, _ = make_assistant(FakeLLM(fail_chat=True))
-    assert asyncio.run(assistant.answer("u1", "Hello")) == FALLBACK_REPLY
+    assert asyncio.run(assistant.answer("u1", "What are your hours?")) == FALLBACK_REPLY
     assert assistant.store.recent("u1", 5) == []
 
 
 def test_reset_clears_history():
     assistant, _ = make_assistant()
-    asyncio.run(assistant.answer("u1", "Hello"))
+    asyncio.run(assistant.answer("u1", "What are your hours?"))
     assistant.reset("u1")
     assert assistant.store.recent("u1", 5) == []
 
@@ -169,9 +169,9 @@ def test_api_endpoints(monkeypatch):
     with TestClient(api.app) as client:
         assert client.get("/health").json()["status"] == "ok"
 
-        response = client.post("/chat", json={"user_id": "phone-1", "message": "مرحبا"})
+        response = client.post("/chat", json={"user_id": "phone-1", "message": "أين العيادة؟"})
         assert response.status_code == 200
-        assert response.json() == {"reply": "echo: مرحبا"}
+        assert response.json() == {"reply": "echo: أين العيادة؟"}
         assert assistant.store.recent("api:phone-1", 5)
 
         assert client.post("/reset", json={"user_id": "phone-1"}).status_code == 200
