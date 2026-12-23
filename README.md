@@ -31,13 +31,14 @@ flowchart LR
 - **Three languages**: each message is answered in its own language, even when the customer switches mid-conversation. Arabic means standard Arabic: dialects are not supported yet.
 - **Answers from your own data (RAG)**: the knowledge file is split into sections, embedded, and only the relevant sections are sent to the model.
 - **Appointment requests**: day, time, name, phone, confirmation, in the three languages. The code decides every step, not the model: closed days, times outside opening hours and full slots are refused. Questions asked in the middle are answered, then the booking continues.
+- **Staff side on Telegram**: each request reaches the clinic with two buttons, Accept and Refuse. The customer is told in their own language; after a refusal, they only have to choose another time.
 - **Conversation memory**: each user keeps their own short history in SQLite.
 - **Local or cloud model**: free local models with Ollama, or OpenAI / Groq / any OpenAI-compatible API by changing one setting.
 - **Two channels, one brain**: a Telegram bot and a REST API used by the Flutter app (and usable by a website widget).
 - **Flutter app**: chat UI with right-to-left display for Arabic, suggestions and conversation reset.
 - **Emergency number in the code**: when a message mentions pain, swelling or bleeding, the number is added even if the model forgets it or is offline.
 - **Greetings and thanks** get an instant fixed reply in the right language, without calling the model.
-- **Tested**: 191 backend tests run with a fake model, no API key needed.
+- **Tested**: 204 backend tests run with a fake model, no API key needed.
 - **Evaluated**: 24 questions in Arabic, French and English measure the real models (see [Evaluation](#evaluation)).
 
 ## Project structure
@@ -47,12 +48,13 @@ backend/
   assistant.py      prompt, language handling, history, fallback
   booking.py        appointment requests; run it to list the saved ones
   emergency.py      adds the emergency number when a patient needs it
+  staff.py          Accept / Refuse buttons for the clinic on Telegram
   small_talk.py     fixed replies to greetings and thanks
   rag.py            knowledge sections + embedding search
   llm.py            Ollama and OpenAI-compatible clients
   memory.py         SQLite conversation store
   api.py            FastAPI: POST /chat, POST /reset, GET /health
-  telegram_bot.py   Telegram bot (/start, /reset, free text)
+  telegram_bot.py   Telegram bot (/start, /reset, /id, free text)
   knowledge/clinic.md
   eval/             24 questions, scoring rules, evaluation script
   tests/
@@ -77,6 +79,8 @@ python -m pytest -q         # optional: run the tests
 uvicorn api:app --host 0.0.0.0 --port 8000     # API, docs at http://localhost:8000/docs
 python telegram_bot.py                         # Telegram bot (needs TELEGRAM_BOT_TOKEN)
 ```
+
+To receive the appointment requests, send `/id` to the bot from the staff account (or group), copy the line into `.env`, and restart the bot.
 
 ### 2. Flutter app
 
@@ -104,10 +108,10 @@ Results on 23 December 2026, 3 runs per question, RTX 3050 laptop GPU (6 GB):
 |---|---|
 | Right section in the top 4 | 22/22 |
 | **Correct answers** | **69/72 (96%)** |
-| Arabic | 32/33 |
-| French | 19/21 |
+| Arabic | 31/33 |
+| French | 20/21 |
 | English | 18/18 |
-| Average time per answer | 0.9 s |
+| Average time per answer | 1.1 s |
 
 Gemma replaced Qwen 2.5 7B after a comparison on the first 20 questions: 57/60 against 50/60.
 
@@ -117,10 +121,11 @@ What the evaluation showed:
 - **The smaller model won.** Qwen mixes Chinese, Russian or English words into Arabic answers. Gemma does not.
 - **A score does not replace a real user.** The bot had 95% when its first try on a phone failed on "Bonjour": it answered in Arabic, with the opening hours. Greetings moved to the code, and conversations were added to the questions.
 - **Sometimes the data is the problem.** A French customer asking about Saturday was told about Sunday. The instructions were fine: the days were written in English only. Writing them in three languages fixed it.
+- **More data is not always better.** One extra sentence about booking in the knowledge file lowered the score from 69 to 63: the model forgot the 24-hour notice and the free braces assessment. The sentence was removed, because the code already handles booking.
 - **Safety belongs in the code.** One change in the instructions made the model forget the emergency number for a patient in pain at night. The number is now added by `emergency.py`.
 - **A 12x speed-up.** The chat and embedding models did not fit together in 6 GB, so Ollama reloaded them for every message. Running the embedding model on the CPU cut the average answer from 22.5 s to 1.9 s (Qwen, 20 questions). On a larger GPU, set `OLLAMA_EMBED_ON_CPU=0`.
 
-Known limits: a vague question ("the price of a repair") does not always get prices, and the model once invented an upper age limit for children. Tunisian dialect was tested too, and was not reliable enough to keep. Appointment requests are only saved for now: staff are not notified yet, and the calendar knows the fixed public holidays but not the religious ones, whose dates move every year. The evaluation does not cover booking, which has its own tests.
+Known limits: a vague question ("the price of a repair") does not always get prices, and the model sometimes invents an upper age limit for children (2 of 3 answers in the last run). Tunisian dialect was tested too, and was not reliable enough to keep. Customers of the Flutter app are not told about the decision: the staff message asks to call them. The calendar knows the fixed public holidays but not the religious ones, whose dates move every year. The evaluation does not cover booking, which has its own tests.
 
 ## Adapt it to another business
 

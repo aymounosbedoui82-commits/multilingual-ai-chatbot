@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 import pytest
 
 from booking import HOURS, RAMADAN_HOURS, TUNIS, BookingDesk, parse_day, parse_phone, parse_time, wants_booking
+from emergency import CLINIC_PHONE
 from test_assistant import KNOWLEDGE, FakeLLM, make_assistant
 
 NOW = datetime(2026, 12, 23, 18, 0, tzinfo=TUNIS)
@@ -125,6 +126,7 @@ def test_change_of_time_at_the_end_and_cancel():
 
 def test_rules_are_the_same_as_in_the_knowledge_file():
     text = KNOWLEDGE.read_text(encoding="utf-8")
+    assert CLINIC_PHONE in text
     lines = {line.split(" ")[0]: line for line in text.splitlines()}
     for word, hours in (("Monday", HOURS[0]), ("Saturday", HOURS[5])):
         assert f"{hours[0].hour}:{hours[0].minute:02} to {hours[1].hour}:{hours[1].minute:02}" in lines[word]
@@ -191,7 +193,7 @@ def test_pain_gets_kind_words_and_the_way_to_an_appointment(text, kind, word):
     assistant, _ = make_assistant()
     assistant.booking, assistant.emergency_number = desk(), "190"
     reply = asyncio.run(assistant.answer("u1", text))
-    assert kind in reply and "190" in reply and word in reply
+    assert kind in reply and "190" in reply and word in reply and CLINIC_PHONE in reply
 
 
 def test_a_question_about_treatments_gets_no_sympathy():

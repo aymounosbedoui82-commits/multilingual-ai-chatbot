@@ -1,7 +1,7 @@
 """Appointment requests inside the chat: day, time, name, phone, confirmation.
 
 Every step is decided by code, not by the language model, so the bot cannot offer a closed day or a taken slot.
-The request is saved as "pending": a person at the clinic confirms it.
+The request is saved as "pending": a person at the clinic accepts or refuses it (see staff.py).
 
 Run `python booking.py` to see the saved requests.
 """
@@ -28,6 +28,7 @@ SLOT_MINUTES = 30
 PATIENTS_PER_SLOT = 3  # 3 dentists
 DAYS_AHEAD = 60
 DRAFT_MINUTES = 30  # An unfinished request is forgotten after this time
+REFUSED_MINUTES = 24 * 60  # After a refusal, the customer has more time to choose another one
 TUNIS = timezone(timedelta(hours=1))
 
 # --- Understanding the customer ---
@@ -217,6 +218,9 @@ _TEXTS = {
         "confirm": "Je récapitule : {day} à {time}, pour {name}, téléphone {phone}. Vous confirmez ? (oui / non)",
         "again_confirm": "Répondez « oui » pour confirmer {day} à {time}, ou « non » pour abandonner.",
         "saved": "✅ Demande n° {id} enregistrée : {day} à {time}, pour {name}. La clinique doit encore la confirmer. {change}",
+        "accepted": "✅ Bonne nouvelle : la clinique confirme votre rendez-vous n° {id}, {day} à {time}, pour {name}. {change}",
+        "refused": "Désolé, la clinique ne peut pas vous recevoir {day} à {time} (demande n° {id}). Le même jour, je peux vous proposer : {free}. Quelle heure vous convient ? Vous pouvez aussi choisir un autre jour.",
+        "refused_day": "Désolé, la clinique ne peut pas vous recevoir {day} à {time} (demande n° {id}). Quel autre jour vous convient ?",
         "cancelled": "D'accord, la demande est abandonnée. Écrivez « rendez-vous » quand vous voulez recommencer.",
     },
     "en": {
@@ -238,6 +242,9 @@ _TEXTS = {
         "confirm": "To sum up: {day} at {time}, for {name}, phone {phone}. Do you confirm? (yes / no)",
         "again_confirm": "Reply \"yes\" to confirm {day} at {time}, or \"no\" to stop.",
         "saved": "✅ Request no. {id} saved: {day} at {time}, for {name}. The clinic still has to confirm it. {change}",
+        "accepted": "✅ Good news: the clinic confirms your appointment no. {id}, {day} at {time}, for {name}. {change}",
+        "refused": "Sorry, the clinic cannot see you on {day} at {time} (request no. {id}). On the same day, I can offer: {free}. What time suits you? You can also choose another day.",
+        "refused_day": "Sorry, the clinic cannot see you on {day} at {time} (request no. {id}). Which other day suits you?",
         "cancelled": "All right, the request is cancelled. Write \"appointment\" whenever you want to start again.",
     },
     "ar": {
@@ -259,6 +266,9 @@ _TEXTS = {
         "confirm": "للتأكيد: يوم {day} على الساعة {time}، باسم {name}، الهاتف {phone}. هل تؤكد؟ (نعم / لا)",
         "again_confirm": "أجب بـ«نعم» لتأكيد يوم {day} على الساعة {time}، أو «لا» للتراجع.",
         "saved": "✅ تم تسجيل الطلب رقم {id}: يوم {day} على الساعة {time}، باسم {name}. ما زال على العيادة أن تؤكده. {change}",
+        "accepted": "✅ خبر سار: العيادة تؤكد موعدك رقم {id}، يوم {day} على الساعة {time}، باسم {name}. {change}",
+        "refused": "نأسف، لا يمكن للعيادة استقبالك يوم {day} على الساعة {time} (الطلب رقم {id}). في اليوم نفسه يمكنني أن أقترح: {free}. ما الساعة التي تناسبك؟ يمكنك أيضا اختيار يوم آخر.",
+        "refused_day": "نأسف، لا يمكن للعيادة استقبالك يوم {day} على الساعة {time} (الطلب رقم {id}). ما اليوم الآخر الذي يناسبك؟",
         "cancelled": "حسنا، تم إلغاء الطلب. اكتب «موعد» متى أردت أن تبدأ من جديد.",
     },
 }
@@ -280,12 +290,32 @@ class Draft:
     at: time | None = None
     name: str = ""
     phone: str = ""
+    user_id: str = ""
 
 
 @dataclass(frozen=True)
 class Reply:
     text: str
     is_question: bool = False  # The customer asked something else: answer it, then repeat this text
+
+
+@dataclass(frozen=True)
+class Booking:
+    id: int
+    user_id: str
+    language: str
+    day: date
+    time: time
+    name: str
+    phone: str
+    status: str
+
+
+_COLUMNS = "id, user_id, language, day, time, name, phone, status"
+
+
+def _booking(row: tuple) -> Booking:
+    return Booking(*row[:3], date.fromisoformat(row[3]), time.fromisoformat(row[4]), *row[5:])
 
 
 class BookingDesk:
@@ -307,9 +337,12 @@ class BookingDesk:
                        name TEXT NOT NULL,
                        phone TEXT NOT NULL,
                        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'refused')),
-                       created_at TEXT NOT NULL
+                       created_at TEXT NOT NULL,
+                       staff_notified INTEGER NOT NULL DEFAULT 0
                    )"""
             )
+            if "staff_notified" not in {row[1] for row in self._conn.execute("PRAGMA table_info(bookings)")}:
+                self._conn.execute("ALTER TABLE bookings ADD COLUMN staff_notified INTEGER NOT NULL DEFAULT 0")
 
     # --- Calendar ---
     @staticmethod
@@ -329,12 +362,16 @@ class BookingDesk:
             slot += timedelta(minutes=SLOT_MINUTES)
         return slots
 
-    def free_slots(self, day: date) -> list[time]:
+    def free_slots(self, day: date, user_id: str = "") -> list[time]:
+        """Times with a free place. A time refused to this customer is not offered to them again."""
         with self._lock:
             rows = self._conn.execute(
                 "SELECT time, COUNT(*) FROM bookings WHERE day = ? AND status != 'refused' GROUP BY time", (day.isoformat(),)
             ).fetchall()
-        full = {t for t, count in rows if count >= PATIENTS_PER_SLOT}
+            refused = self._conn.execute(
+                "SELECT time FROM bookings WHERE day = ? AND status = 'refused' AND user_id = ?", (day.isoformat(), user_id)
+            ).fetchall()
+        full = {t for t, count in rows if count >= PATIENTS_PER_SLOT} | {t for (t,) in refused}
         now = self._now()
         return [
             s for s in self.all_slots(day)
@@ -344,7 +381,7 @@ class BookingDesk:
     # --- Conversation ---
     def active(self, user_id: str) -> bool:
         entry = self._drafts.get(user_id)
-        if entry and self._now() - entry[1] > timedelta(minutes=DRAFT_MINUTES):
+        if entry and self._now() > entry[1]:
             del self._drafts[user_id]
             return False
         return entry is not None
@@ -360,7 +397,8 @@ class BookingDesk:
         draft = self._drafts[user_id][0] if started else Draft(language or ("fr" if _has(r"rdv|rendez", normalize(text)) else "en"))
         if draft.step != "name":  # A name says nothing about the language: "Zoé", "علي"
             draft.language = language or draft.language
-        self._drafts[user_id] = (draft, self._now())
+        draft.user_id = user_id
+        self._drafts[user_id] = (draft, self._now() + timedelta(minutes=DRAFT_MINUTES))
         n = normalize(text)
 
         if started and (_has(_CANCEL, n) or _has(_ONLY_NO, n)):
@@ -397,7 +435,7 @@ class BookingDesk:
             return Reply(self._say(draft, "again_confirm"), is_question=_has(_QUESTION, n))
 
         if not day and not at and _has(_SOONEST, n):
-            draft.day = next((d for i in range(DAYS_AHEAD) if self.free_slots(d := today + timedelta(days=i))), None)
+            draft.day = next((d for i in range(DAYS_AHEAD) if self.free_slots(d := today + timedelta(days=i), user_id)), None)
             if draft.day:
                 draft.step, draft.at = "time", None
                 return Reply(self._say(draft, "soonest", around=time(0, 0)))
@@ -406,7 +444,7 @@ class BookingDesk:
             if not today <= day <= today + timedelta(days=DAYS_AHEAD):
                 draft.step, draft.day = "day", None
                 return Reply(self._say(draft, "past"))
-            if not self.free_slots(day):
+            if not self.free_slots(day, user_id):
                 draft.step = "day"
                 message = self._say(draft, "no_slot" if self.opening(day) else "closed", day=day)
                 draft.day = None
@@ -424,7 +462,7 @@ class BookingDesk:
                 return Reply(self._say(draft, "ask_time"))
             afternoon = _has(r"apres[- ]midi|\bsoir\b|afternoon|evening|مساء|بعد الظهر", n)
             return Reply(self._say(draft, "again_time", around=time(15, 0) if afternoon else None), is_question=_has(_QUESTION, n))
-        if draft.at not in self.free_slots(draft.day):
+        if draft.at not in self.free_slots(draft.day, user_id):
             message = self._say(draft, "taken")
             draft.at, draft.step = None, "time"
             return Reply(message)
@@ -435,7 +473,7 @@ class BookingDesk:
         return Reply(self._say(draft, "ask_name"))
 
     def _save(self, user_id: str, draft: Draft) -> Reply:
-        if draft.at not in self.free_slots(draft.day):  # Taken by someone else in the meantime
+        if draft.at not in self.free_slots(draft.day, user_id):  # Taken by someone else in the meantime
             message = self._say(draft, "taken")
             draft.at, draft.step = None, "time"
             return Reply(message)
@@ -451,7 +489,7 @@ class BookingDesk:
         language, day = draft.language, day or draft.day
         values = {"ahead": DAYS_AHEAD, "name": draft.name, "phone": draft.phone, "id": id}
         if day:
-            free = self.free_slots(day)
+            free = self.free_slots(day, draft.user_id)
             wanted = draft.at or around or time(10, 0)
             nearest = sorted(sorted(free, key=lambda s: abs((s.hour - wanted.hour) * 60 + s.minute - wanted.minute))[:3])
             values |= {"day": format_day(day, language), "free": ("، " if language == "ar" else ", ").join(format_time(s, language) for s in nearest)}
@@ -464,6 +502,39 @@ class BookingDesk:
             values["time"] = format_time(draft.at, language)
         text = _TEXTS[language][key].format(**values)
         return text[0].upper() + text[1:]
+
+    # --- Decision of the clinic ---
+    def to_notify(self) -> list[Booking]:
+        """Requests the staff has not received yet, except those whose time has passed."""
+        with self._lock:
+            rows = self._conn.execute(f"SELECT {_COLUMNS} FROM bookings WHERE status = 'pending' AND NOT staff_notified ORDER BY id").fetchall()
+        now = self._now()
+        return [b for b in map(_booking, rows) if datetime.combine(b.day, b.time, tzinfo=now.tzinfo) > now]
+
+    def mark_notified(self, booking_id: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE bookings SET staff_notified = 1 WHERE id = ?", (booking_id,))
+
+    def decide(self, booking_id: int, accept: bool) -> tuple[Booking | None, bool]:
+        """Accept or refuse a request. The second value is False when it was already decided (or does not exist)."""
+        with self._lock, self._conn:
+            changed = self._conn.execute(
+                "UPDATE bookings SET status = ? WHERE id = ? AND status = 'pending'", ("accepted" if accept else "refused", booking_id)
+            ).rowcount
+            row = self._conn.execute(f"SELECT {_COLUMNS} FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        return (_booking(row) if row else None), changed == 1
+
+    def outcome(self, booking: Booking) -> str:
+        """The message to the customer. After a refusal, their next message can simply be another time."""
+        draft = Draft(booking.language, "confirm", booking.day, booking.time, booking.name, booking.phone, booking.user_id)
+        if booking.status == "accepted":
+            return self._say(draft, "accepted", id=booking.id)
+        same_day = bool(self.free_slots(booking.day, booking.user_id))
+        message = self._say(draft, "refused" if same_day else "refused_day", id=booking.id)
+        if not self.active(booking.user_id):  # Do not disturb a request they are already writing
+            draft.step, draft.at, draft.day = ("time", None, booking.day) if same_day else ("day", None, None)
+            self._drafts[booking.user_id] = (draft, self._now() + timedelta(minutes=REFUSED_MINUTES))
+        return message
 
     def requests(self) -> list[tuple]:
         with self._lock:

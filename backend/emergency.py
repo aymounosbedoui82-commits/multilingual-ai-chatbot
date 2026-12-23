@@ -26,10 +26,11 @@ _SORRY = {"ar": "سلامتك، نأسف لأنك تتألم.", "fr": "Je suis d
 
 _OWN_PAIN = re.compile(r"\b(?:i|i'm|my|me|j['’]ai|je|mon|ma|mes)\b|لدي(?!كم)|عندي|[أا]سناني|ضرسي|سني(?![\u0621-\u064a])|لمني|[أا]عاني|[أا]تألم", re.IGNORECASE)
 _KIND_WORDS = re.compile(r"désolé|sorry|سلامتك|آسف|نأسف", re.IGNORECASE)
+CLINIC_PHONE = "+216 00 000 000"  # The same as in knowledge/clinic.md (a test checks it)
 _INVITES = {
-    "ar": "إن أردت موعدا، اكتب «أقرب موعد» وسأبحث لك عن أول وقت متاح.",
-    "fr": "Pour venir rapidement, écrivez « rendez-vous au plus tôt » : je cherche la première heure disponible.",
-    "en": "To come quickly, write \"earliest appointment\" and I will look for the first free time.",
+    "ar": "اتصل بالعيادة على {phone}، أو اكتب «أقرب موعد» وسأبحث لك عن أول وقت متاح.",
+    "fr": "Appelez la clinique au {phone}, ou écrivez « rendez-vous au plus tôt » : je cherche la première heure disponible.",
+    "en": "Call the clinic at {phone}, or write \"earliest appointment\" and I will look for the first free time.",
 }
 
 
@@ -42,7 +43,7 @@ def with_care(reply: str, language: str | None) -> str:
     """Kind words before the answer, and the way to an appointment after it."""
     if not _KIND_WORDS.search(reply):
         reply = with_sympathy(reply, language)
-    return f"{reply}\n{_INVITES.get(language or 'en', _INVITES['en'])}"
+    return f"{reply}\n{_INVITES.get(language or 'en', _INVITES['en']).format(phone=CLINIC_PHONE)}"
 
 
 def with_sympathy(reply: str, language: str | None) -> str:

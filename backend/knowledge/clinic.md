@@ -34,7 +34,7 @@ All prices are in Tunisian dinars (TND).
 The final price is confirmed by the dentist after the examination.
 
 ## Appointments
-Appointments can be requested here in this chat: write "appointment" (rendez-vous, موعد). They can also be booked by phone or WhatsApp on +216 00 000 000, from Monday to Saturday during opening hours.
+Appointments can be booked by phone or WhatsApp on +216 00 000 000, from Monday to Saturday during opening hours.
 Please arrive 10 minutes early for your first visit.
 To cancel or move an appointment, call +216 00 000 000 at least 24 hours before the appointment.
 
@@ -52,5 +52,5 @@ Children are welcome from 3 years old. A parent must be present during the visit
 A check-up every 6 months is recommended for children.
 
 ## Emergencies
-For dental pain, swelling or bleeding during opening hours, call the clinic at +216 00 000 000: urgent cases are seen the same day.
+For dental pain, swelling or bleeding during opening hours, call the clinic: urgent cases are seen the same day.
 Outside opening hours, call the emergency number: 190 (SAMU, Tunisia).

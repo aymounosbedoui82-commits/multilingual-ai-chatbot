@@ -28,6 +28,8 @@ class Settings:
     openai_embed_model: str = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-small")
 
     telegram_token: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    # The Telegram account or group that accepts or refuses the appointment requests. Empty = off.
+    staff_chat_id: str = os.getenv("STAFF_CHAT_ID", "").strip()
 
     db_path: str = os.getenv("DB_PATH", str(BASE_DIR / "data" / "conversations.db"))
     knowledge_file: str = os.getenv("KNOWLEDGE_FILE", str(BASE_DIR / "knowledge" / "clinic.md"))
