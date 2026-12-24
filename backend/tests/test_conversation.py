@@ -37,6 +37,16 @@ def test_a_reply_in_the_wrong_language_is_asked_again_without_history():
     assert asyncio.run(assistant.answer("u1", "Quels sont vos horaires ?")) == "Nous sommes ouverts le samedi."
 
 
+def test_the_second_try_repeats_the_language_next_to_the_question():
+    class FollowsTheData(FakeLLM):  # Arabic words in the data were enough to get an Arabic answer
+        async def chat(self, messages):
+            return "Je n'ai pas cette information." if "uniquement en français" in messages[-1]["content"] else "لا توجد معلومات عن ذلك."
+
+    assistant, _ = make_assistant(FollowsTheData())
+    assert asyncio.run(assistant.answer("u1", "Vous faites la peinture ?")) == "Je n'ai pas cette information."
+    assert "uniquement" not in str(assistant.store.recent("u1", 2))
+
+
 def test_a_wrong_model_name_stops_the_start(monkeypatch):
     monkeypatch.setattr(assistant_module, "build_client", lambda _: FakeLLM(fail_chat=True))
     wrong = replace(settings, llm_provider="ollama", ollama_model="OLLAMA_MODEL=gemma3:4b", db_path=":memory:")

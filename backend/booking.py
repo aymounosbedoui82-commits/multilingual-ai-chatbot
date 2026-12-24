@@ -1,31 +1,30 @@
 """Appointment requests inside the chat: day, time, name, phone, confirmation.
 
 Every step is decided by code, not by the language model, so the bot cannot offer a closed day or a taken slot.
-The request is saved as "pending": a person at the clinic accepts or refuses it (see staff.py).
+The request is saved as "pending": a person of the business accepts or refuses it (see staff.py).
 
 Run `python booking.py` to see the saved requests.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import threading
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
+from businesses import Business, Field, Stage
+from businesses.clinic import CLINIC
 from small_talk import small_talk_reply
 
-# --- Rules of the clinic. Keep them equal to knowledge/clinic.md (a test checks it). ---
-HOURS = {day: (time(8, 30), time(18, 0)) for day in range(5)} | {5: (time(8, 30), time(13, 0))}  # Monday = 0
-RAMADAN_HOURS = (time(9, 0), time(15, 0))
+# --- Rules shared by every business. The hours are in the businesses folder. ---
 RAMADAN = (date(2027, 2, 8), date(2027, 3, 9))  # Expected dates: check them every year
 HOLIDAYS = {(1, 1), (3, 20), (4, 9), (5, 1), (7, 25), (8, 13), (10, 15), (12, 17)}  # (month, day), fixed holidays only
-SLOT_MINUTES = 30
-PATIENTS_PER_SLOT = 3  # 3 dentists
 DAYS_AHEAD = 60
 DRAFT_MINUTES = 30  # An unfinished request is forgotten after this time
 REFUSED_MINUTES = 24 * 60  # After a refusal, the customer has more time to choose another one
@@ -51,13 +50,7 @@ _WANT = {
     "ar": r"اريد|اود|ارغب|احتاج|احجز|حجز|اخذ|تحديد|كيف",
 }
 _APPOINTMENT = r"rendez[- ]?vous|\brdv\b|\bappointments?\b|موعد"
-_VISIT = {
-    "fr": r"\b(?:veux|voudrais|souhaite|aimerais)\b.*\b(?:venir|amener|emmener|consulter|voir (?:un|le|la) dentiste|faire (?:examiner|soigner))\b",
-    "en": r"\b(?:want|like|need)\b.*\b(?:come|bring|see (?:a|the) dentist|check-?up)\b",
-    "ar": r"(?:اريد|اود|ارغب).*(?:افحص|فحص|معاينة|زيارة العيادة|القدوم|رؤية الطبيب)",
-}
-# Moving, cancelling or asking about an appointment is a question for the assistant, not a new request.
-_NOT_NEW = r"\b(?:annuler|changer|deplacer|reporter|modifier|cancel|move|reschedule|change|savoir|know)\b|تغيير|الغاء|تاجيل|اعرف|معرفة"
+
 _HAS_ONE = r"\bj'ai\b|\bmon\b|\bi have\b|\bi've\b|\bmy\b|لدي|عندي|موعدي"
 _CANCEL = r"\b(?:annuler?|annule|stop|laisse tomber|cancel|never ?mind)\b|الغاء|الغ الموعد|توقف|لا اريد"
 _YES = r"^\W*(?:oui|ok|okay|d'accord|c'est bon|je confirme|confirme[rz]?|parfait|yes|yep|sure|correct|confirm|نعم|اجل|موافق|اوكد|تاكيد|حسنا|صحيح)\b"
@@ -73,17 +66,19 @@ _QUESTION = (
 )
 
 
-def wants_booking(text: str) -> bool:
+def wants_booking(text: str, business: Business = CLINIC) -> bool:
     n = normalize(text)
-    if _has(_NOT_NEW, n):
+    if _has(business.not_new, n):
         return False
+    if business.problem and _has(business.problem, n):
+        return True  # "My car makes a noise"
     if _has(_SOONEST, n) and _has(_APPOINTMENT, n):
         return True
     if _has(_APPOINTMENT, n) and not _has(_QUESTION, n) and not _has(_HAS_ONE, n) and (parse_day(n, date(2000, 1, 1))[0] or parse_time(n)):
         return True  # "rdv demain 8h30"
     alone = _has(rf"^\W*(?:un |une |an? )?(?:{_APPOINTMENT})\W*(?:svp|s'il vous plait|please|من فضلك)?\W*$", n)
     return alone or any(
-        (_has(_WANT[lang], n) and _has(_APPOINTMENT, n)) or _has(_VISIT[lang], n) for lang in _WANT
+        (_has(_WANT[lang], n) and _has(_APPOINTMENT, n)) or _has(business.visit[lang], n) for lang in _WANT
     ) or _has(r"\breserver\b|احجز", n)
 
 
@@ -211,11 +206,12 @@ _TEXTS = {
         "soonest": "Le premier jour disponible est {day} : {free}. Quelle heure vous convient ? Vous pouvez aussi choisir un autre jour.",
         "late_change": "Si vous changez d'avis, appelez la clinique dès que possible.",
         "change": "Si vous changez d'avis, appelez au moins 24 heures avant.",
+        "slot_chosen": "Très bien, {day} à {time}.",
         "ask_name": "Très bien, {day} à {time}. Quel est le nom du patient ? (Démonstration : un nom fictif suffit.)",
         "again_name": "Quel est le nom du patient ?",
         "ask_phone": "Merci. Quel est votre numéro de téléphone ? (Démonstration : un numéro fictif suffit.)",
         "again_phone": "Ce numéro semble incomplet. Quel est votre numéro de téléphone ?",
-        "confirm": "Je récapitule : {day} à {time}, pour {name}, téléphone {phone}. Vous confirmez ? (oui / non)",
+        "confirm": "Je récapitule : {day} à {time}, pour {name}{details}, téléphone {phone}. Vous confirmez ? (oui / non)",
         "again_confirm": "Répondez « oui » pour confirmer {day} à {time}, ou « non » pour abandonner.",
         "saved": "✅ Demande n° {id} enregistrée : {day} à {time}, pour {name}. La clinique doit encore la confirmer. {change}",
         "accepted": "✅ Bonne nouvelle : la clinique confirme votre rendez-vous n° {id}, {day} à {time}, pour {name}. {change}",
@@ -235,11 +231,12 @@ _TEXTS = {
         "soonest": "The first available day is {day}: {free}. What time suits you? You can also choose another day.",
         "late_change": "If you change your mind, call the clinic as soon as possible.",
         "change": "If you change your mind, call at least 24 hours before.",
+        "slot_chosen": "Good, {day} at {time}.",
         "ask_name": "Good, {day} at {time}. What is the patient's name? (Demo: an invented name is fine.)",
         "again_name": "What is the patient's name?",
         "ask_phone": "Thank you. What is your phone number? (Demo: an invented number is fine.)",
         "again_phone": "This number looks incomplete. What is your phone number?",
-        "confirm": "To sum up: {day} at {time}, for {name}, phone {phone}. Do you confirm? (yes / no)",
+        "confirm": "To sum up: {day} at {time}, for {name}{details}, phone {phone}. Do you confirm? (yes / no)",
         "again_confirm": "Reply \"yes\" to confirm {day} at {time}, or \"no\" to stop.",
         "saved": "✅ Request no. {id} saved: {day} at {time}, for {name}. The clinic still has to confirm it. {change}",
         "accepted": "✅ Good news: the clinic confirms your appointment no. {id}, {day} at {time}, for {name}. {change}",
@@ -259,11 +256,12 @@ _TEXTS = {
         "soonest": "أقرب يوم متاح هو {day}: {free}. ما الساعة التي تناسبك؟ يمكنك أيضا اختيار يوم آخر.",
         "late_change": "إن غيرت رأيك، اتصل بالعيادة في أقرب وقت.",
         "change": "إن غيرت رأيك، اتصل قبل 24 ساعة على الأقل.",
+        "slot_chosen": "حسنا، يوم {day} على الساعة {time}.",
         "ask_name": "حسنا، يوم {day} على الساعة {time}. ما اسم المريض؟ (نسخة تجريبية: يكفي اسم خيالي.)",
         "again_name": "ما اسم المريض؟",
         "ask_phone": "شكرا. ما رقم هاتفك؟ (نسخة تجريبية: يكفي رقم خيالي.)",
         "again_phone": "يبدو أن الرقم ناقص. ما رقم هاتفك؟",
-        "confirm": "للتأكيد: يوم {day} على الساعة {time}، باسم {name}، الهاتف {phone}. هل تؤكد؟ (نعم / لا)",
+        "confirm": "للتأكيد: يوم {day} على الساعة {time}، باسم {name}{details}، الهاتف {phone}. هل تؤكد؟ (نعم / لا)",
         "again_confirm": "أجب بـ«نعم» لتأكيد يوم {day} على الساعة {time}، أو «لا» للتراجع.",
         "saved": "✅ تم تسجيل الطلب رقم {id}: يوم {day} على الساعة {time}، باسم {name}. ما زال على العيادة أن تؤكده. {change}",
         "accepted": "✅ خبر سار: العيادة تؤكد موعدك رقم {id}، يوم {day} على الساعة {time}، باسم {name}. {change}",
@@ -272,6 +270,11 @@ _TEXTS = {
         "cancelled": "حسنا، تم إلغاء الطلب. اكتب «موعد» متى أردت أن تبدأ من جديد.",
     },
 }
+
+
+def _short(text: str, limit: int) -> str:
+    text = " ".join(text.split()).strip(" .!")
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def format_time(value: time, language: str) -> str:
@@ -285,12 +288,13 @@ def format_day(value: date, language: str) -> str:
 @dataclass
 class Draft:
     language: str
-    step: str = "day"  # day -> time -> name -> phone -> confirm
+    step: str = "day"  # day -> time -> the fields of the business -> name -> phone -> confirm
     day: date | None = None
     at: time | None = None
     name: str = ""
     phone: str = ""
     user_id: str = ""
+    details: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -309,17 +313,21 @@ class Booking:
     name: str
     phone: str
     status: str
+    details: dict[str, str]
+    stage: str
 
 
-_COLUMNS = "id, user_id, language, day, time, name, phone, status"
+_COLUMNS = "id, user_id, language, day, time, name, phone, status, details, stage"
 
 
 def _booking(row: tuple) -> Booking:
-    return Booking(*row[:3], date.fromisoformat(row[3]), time.fromisoformat(row[4]), *row[5:])
+    return Booking(*row[:3], date.fromisoformat(row[3]), time.fromisoformat(row[4]), *row[5:8], json.loads(row[8]), row[9])
 
 
 class BookingDesk:
-    def __init__(self, db_path: str, now: Callable[[], datetime] = lambda: datetime.now(TUNIS)):
+    def __init__(self, db_path: str, now: Callable[[], datetime] = lambda: datetime.now(TUNIS), business: Business = CLINIC):
+        self.business = business
+        self._texts = {lang: _TEXTS[lang] | business.texts.get(lang, {}) for lang in _TEXTS}
         if db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self._now = now
@@ -341,25 +349,26 @@ class BookingDesk:
                        staff_notified INTEGER NOT NULL DEFAULT 0
                    )"""
             )
-            if "staff_notified" not in {row[1] for row in self._conn.execute("PRAGMA table_info(bookings)")}:
-                self._conn.execute("ALTER TABLE bookings ADD COLUMN staff_notified INTEGER NOT NULL DEFAULT 0")
+            columns = {row[1] for row in self._conn.execute("PRAGMA table_info(bookings)")}
+            for name, kind in (("staff_notified", "INTEGER NOT NULL DEFAULT 0"), ("details", "TEXT NOT NULL DEFAULT '{}'"), ("stage", "TEXT NOT NULL DEFAULT ''")):
+                if name not in columns:  # A database from an earlier version
+                    self._conn.execute(f"ALTER TABLE bookings ADD COLUMN {name} {kind}")
 
     # --- Calendar ---
-    @staticmethod
-    def opening(day: date) -> tuple[time, time] | None:
-        if day.weekday() not in HOURS or (day.month, day.day) in HOLIDAYS:
+    def opening(self, day: date) -> tuple[time, time] | None:
+        if day.weekday() not in self.business.hours or (day.month, day.day) in HOLIDAYS:
             return None
-        return RAMADAN_HOURS if RAMADAN[0] <= day <= RAMADAN[1] else HOURS[day.weekday()]
+        return self.business.ramadan_hours if RAMADAN[0] <= day <= RAMADAN[1] else self.business.hours[day.weekday()]
 
     def all_slots(self, day: date) -> list[time]:
         opening = self.opening(day)
         if not opening:
             return []
         slot, end = datetime.combine(day, opening[0]), datetime.combine(day, opening[1])
-        slots = []
-        while slot + timedelta(minutes=SLOT_MINUTES) <= end:
+        slots, length = [], timedelta(minutes=self.business.slot_minutes)
+        while slot + length <= end:
             slots.append(slot.time())
-            slot += timedelta(minutes=SLOT_MINUTES)
+            slot += length
         return slots
 
     def free_slots(self, day: date, user_id: str = "") -> list[time]:
@@ -371,7 +380,7 @@ class BookingDesk:
             refused = self._conn.execute(
                 "SELECT time FROM bookings WHERE day = ? AND status = 'refused' AND user_id = ?", (day.isoformat(), user_id)
             ).fetchall()
-        full = {t for t, count in rows if count >= PATIENTS_PER_SLOT} | {t for (t,) in refused}
+        full = {t for t, count in rows if count >= self.business.places_per_slot} | {t for (t,) in refused}
         now = self._now()
         return [
             s for s in self.all_slots(day)
@@ -392,7 +401,7 @@ class BookingDesk:
     def handle(self, user_id: str, text: str, language: str | None) -> Reply | None:
         """The next message of the booking, or None when the customer is not booking."""
         started = self.active(user_id)
-        if not started and not wants_booking(text):
+        if not started and not wants_booking(text, self.business):
             return None
         draft = self._drafts[user_id][0] if started else Draft(language or ("fr" if _has(r"rdv|rendez", normalize(text)) else "en"))
         if draft.step != "name":  # A name says nothing about the language: "Zoé", "علي"
@@ -400,12 +409,20 @@ class BookingDesk:
         draft.user_id = user_id
         self._drafts[user_id] = (draft, self._now() + timedelta(minutes=DRAFT_MINUTES))
         n = normalize(text)
+        asked = next((f for f in self.business.fields if f.key == draft.step), None)
+        if not started:  # "I need an oil change": the question about the work is already answered
+            for item in self.business.fields:
+                if item.prefill and _has(item.prefill, n):
+                    draft.details[item.key] = _short(text, item.max_length)
 
-        if started and (_has(_CANCEL, n) or _has(_ONLY_NO, n)):
+        described = asked and len(n.split()) > 4 and not _has(_CANCEL.replace("stop|", "").replace("|توقف", ""), n)  # "It does not stop well" is not "stop"
+        if started and not described and (_has(_CANCEL, n) or _has(_ONLY_NO, n)):
             self.clear(user_id)
             return Reply(self._say(draft, "cancelled"))
         if draft.step in ("day", "time", "confirm"):
             return self._day_and_time(user_id, draft, text, first=not started)
+        if asked:
+            return self._field(draft, asked, text)
         if _has(_QUESTION, n):
             return Reply(self._say(draft, f"again_{draft.step}" if draft.step == "name" else "ask_phone"), is_question=True)
         if draft.step == "name":
@@ -419,6 +436,25 @@ class BookingDesk:
             return Reply(self._say(draft, "again_phone"))
         draft.phone, draft.step = phone, "confirm"
         return Reply(self._say(draft, "confirm"))
+
+    def _field(self, draft: Draft, asked: Field, text: str) -> Reply:
+        n = normalize(text)
+        if _has(r"\?|؟|^\W*(?:combien|how much|كم)\b" if asked.free_text else _QUESTION, n):
+            return Reply(asked.ask[draft.language], is_question=True)
+        if small_talk_reply(text) or _has(rf"(?:{_YES})\W*$", n) or len(re.findall(r"[^\W\d_]", text)) < asked.min_letters:
+            return Reply(asked.ask[draft.language])
+        draft.details[asked.key] = _short(text, asked.max_length)
+        return self._next_question(draft)
+
+    def _next_question(self, draft: Draft, after_time: bool = False) -> Reply:
+        """The first question without an answer, once the day and the time are known."""
+        missing = next((f for f in self.business.fields if f.key not in draft.details), None)
+        if missing:
+            draft.step = missing.key
+            chosen = f"{self._say(draft, 'slot_chosen')} " if after_time else ""
+            return Reply(chosen + missing.ask[draft.language])
+        draft.step = "name"
+        return Reply(self._say(draft, "ask_name"))
 
     def _day_and_time(self, user_id: str, draft: Draft, text: str, first: bool) -> Reply:
         today = self._now().date()
@@ -455,7 +491,8 @@ class BookingDesk:
             draft.at = at
         if not draft.day:
             if first or (at and not day):
-                return Reply(self._say(draft, "ask_day"))
+                known_problem = first and self.business.problem and _has(self.business.problem, n)
+                return Reply(self._say(draft, "ask_day_problem" if known_problem else "ask_day"))
             return Reply(self._say(draft, "again_day"), is_question=_has(_QUESTION, n))
         if not draft.at:
             if day:
@@ -469,8 +506,7 @@ class BookingDesk:
         if draft.name and draft.phone:  # The customer changed the day or the time at the end
             draft.step = "confirm"
             return Reply(self._say(draft, "confirm"))
-        draft.step = "name"
-        return Reply(self._say(draft, "ask_name"))
+        return self._next_question(draft, after_time=True)
 
     def _save(self, user_id: str, draft: Draft) -> Reply:
         if draft.at not in self.free_slots(draft.day, user_id):  # Taken by someone else in the meantime
@@ -479,15 +515,16 @@ class BookingDesk:
             return Reply(message)
         with self._lock, self._conn:
             cursor = self._conn.execute(
-                "INSERT INTO bookings (user_id, language, day, time, name, phone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (user_id, draft.language, draft.day.isoformat(), draft.at.isoformat("minutes"), draft.name, draft.phone, self._now().isoformat(timespec="seconds")),
+                "INSERT INTO bookings (user_id, language, day, time, name, phone, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (user_id, draft.language, draft.day.isoformat(), draft.at.isoformat("minutes"), draft.name, draft.phone, json.dumps(draft.details, ensure_ascii=False), self._now().isoformat(timespec="seconds")),
             )
         self.clear(user_id)
         return Reply(self._say(draft, "saved", id=cursor.lastrowid))
 
     def _say(self, draft: Draft, key: str, day: date | None = None, id: int | None = None, around: time | None = None) -> str:
         language, day = draft.language, day or draft.day
-        values = {"ahead": DAYS_AHEAD, "name": draft.name, "phone": draft.phone, "id": id}
+        details = "".join(f.summary[language].format(value=draft.details[f.key]) for f in self.business.fields if f.key in draft.details)
+        values = {"details": details, "ahead": DAYS_AHEAD, "name": draft.name, "phone": draft.phone, "id": id}
         if day:
             free = self.free_slots(day, draft.user_id)
             wanted = draft.at or around or time(10, 0)
@@ -497,13 +534,13 @@ class BookingDesk:
                 values |= {"first": format_time(free[0], language), "last": format_time(free[-1], language)}
         if draft.at and draft.day:
             appointment = datetime.combine(draft.day, draft.at, tzinfo=self._now().tzinfo)
-            values["change"] = _TEXTS[language]["change" if appointment - self._now() > timedelta(hours=24) else "late_change"]
+            values["change"] = self._texts[language]["change" if appointment - self._now() > timedelta(hours=24) else "late_change"]
         if draft.at:
             values["time"] = format_time(draft.at, language)
-        text = _TEXTS[language][key].format(**values)
+        text = self._texts[language][key].format(**values)
         return text[0].upper() + text[1:]
 
-    # --- Decision of the clinic ---
+    # --- Decision of the business ---
     def to_notify(self) -> list[Booking]:
         """Requests the staff has not received yet, except those whose time has passed."""
         with self._lock:
@@ -526,7 +563,7 @@ class BookingDesk:
 
     def outcome(self, booking: Booking) -> str:
         """The message to the customer. After a refusal, their next message can simply be another time."""
-        draft = Draft(booking.language, "confirm", booking.day, booking.time, booking.name, booking.phone, booking.user_id)
+        draft = Draft(booking.language, "confirm", booking.day, booking.time, booking.name, booking.phone, booking.user_id, dict(booking.details))
         if booking.status == "accepted":
             return self._say(draft, "accepted", id=booking.id)
         same_day = bool(self.free_slots(booking.day, booking.user_id))
@@ -536,6 +573,45 @@ class BookingDesk:
             self._drafts[booking.user_id] = (draft, self._now() + timedelta(minutes=REFUSED_MINUTES))
         return message
 
+    # --- Progress of the work ---
+    def next_stages(self, booking: Booking) -> tuple[Stage, ...]:
+        """The stages the staff can still announce. They can skip one, but not go back."""
+        keys = [s.key for s in self.business.stages]
+        return self.business.stages[keys.index(booking.stage) + 1 if booking.stage else 0:] if booking.status == "accepted" else ()
+
+    def advance(self, booking_id: int, stage_key: str) -> tuple[Booking | None, bool]:
+        """Announce a stage. The second value is False when it is not possible (any more)."""
+        booking = self._get(booking_id)
+        if not booking or stage_key not in {s.key for s in self.next_stages(booking)}:
+            return booking, False
+        with self._lock, self._conn:
+            changed = self._conn.execute("UPDATE bookings SET stage = ? WHERE id = ? AND stage = ?", (stage_key, booking_id, booking.stage)).rowcount
+        return self._get(booking_id), changed == 1
+
+    def stage_message(self, booking: Booking) -> str:
+        stage = next(s for s in self.business.stages if s.key == booking.stage)
+        values = {f.key: "" for f in self.business.fields} | booking.details | {"name": booking.name}
+        return stage.message[booking.language].format(**values)
+
+    def progress_reply(self, user_id: str, text: str, language: str | None) -> str | None:
+        """The answer to "is my car ready?", read in the database. None for any other message."""
+        if not self.business.ready_question or self.active(user_id) or not _has(self.business.ready_question, normalize(text)):
+            return None
+        with self._lock:
+            row = self._conn.execute(f"SELECT {_COLUMNS} FROM bookings WHERE user_id = ? AND status != 'refused' ORDER BY id DESC LIMIT 1", (user_id,)).fetchone()
+        if not row:
+            return self.business.ready_replies["none"][language or "en"]
+        booking = _booking(row)
+        language = language or booking.language
+        if booking.stage:
+            return self.stage_message(replace(booking, language=language))
+        return self.business.ready_replies[booking.status][language].format(id=booking.id, day=format_day(booking.day, language), time=format_time(booking.time, language))
+
+    def _get(self, booking_id: int) -> Booking | None:
+        with self._lock:
+            row = self._conn.execute(f"SELECT {_COLUMNS} FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+        return _booking(row) if row else None
+
     def requests(self) -> list[tuple]:
         with self._lock:
             return self._conn.execute("SELECT id, day, time, name, phone, status FROM bookings ORDER BY day, time, id").fetchall()
@@ -544,10 +620,11 @@ class BookingDesk:
 if __name__ == "__main__":
     import sys
 
+    from businesses import load_business
     from config import settings
 
     sys.stdout.reconfigure(encoding="utf-8")
-    saved = BookingDesk(settings.db_path).requests()
+    saved = BookingDesk(settings.db_path, business=load_business(settings.business)).requests()
     print(f"{len(saved)} request(s)")
     for request in saved:
         print("#{} | {} {} | {} | {} | {}".format(*request))

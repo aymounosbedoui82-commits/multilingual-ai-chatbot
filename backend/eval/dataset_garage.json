@@ -1,0 +1,24 @@
+[
+  {"id": "ar-oil-price", "lang": "ar", "group": "Arabic", "question": "كم سعر تغيير الزيت؟", "section": "Services and prices", "expect": [["120 tnd", "120 دينار", "120 dt"]]},
+  {"id": "ar-saturday-hours", "lang": "ar", "group": "Arabic", "question": "متى تفتحون يوم السبت؟", "section": "Opening hours", "expect": [["8:00", "الثامنة"], ["14:00", "2:00", "الثانية"]]},
+  {"id": "ar-quote", "lang": "ar", "group": "Arabic", "question": "هل تقدير السعر مجاني؟", "section": "Quote and approval", "expect": [["مجاني", "مجانا", "مجانية", "بدون مقابل"]]},
+  {"id": "ar-warranty", "lang": "ar", "group": "Arabic", "question": "هل يوجد ضمان على الإصلاح؟", "section": "Warranty and parts", "expect": [["6 اشهر", "ستة اشهر", "6 شهور", "ستة شهور"]]},
+  {"id": "ar-motorcycle", "lang": "ar", "group": "Arabic", "question": "هل تصلحون الدراجات النارية؟", "section": "About the workshop", "expect": [["لا نصلح", "لا تصلح", "لا يصلح", "لا نقوم", "لا نقدم"]], "forbid": ["نعم", "نصلي"]},
+  {"id": "ar-instalments", "lang": "ar", "group": "Arabic", "question": "هل يمكن الدفع بالتقسيط؟", "section": "Payment", "expect": [["لا", "غير متاح", "غير متوفر", "غير ممكن"]], "forbid": ["نعم"]},
+
+  {"id": "fr-brakes-price", "lang": "fr", "group": "French", "question": "Combien coûte le changement des plaquettes de frein ?", "section": "Services and prices", "expect": [["150 tnd", "150 dinars", "150 dt"]]},
+  {"id": "fr-warning-light", "lang": "fr", "group": "French", "question": "J'ai un voyant allumé, combien coûte le diagnostic ?", "section": "Services and prices", "expect": [["40 tnd", "40 dinars", "40 dt"]]},
+  {"id": "fr-brakes-time", "lang": "fr", "group": "French", "question": "Combien de temps faut-il pour changer les plaquettes ?", "section": "Repair times", "expect": [["2 heures", "2 h", "2:00", "deux heures"]]},
+  {"id": "fr-own-parts", "lang": "fr", "group": "French", "question": "Je peux apporter mes propres pièces ?", "section": "Warranty and parts", "expect": [["oui", "pouvez", "possible"], ["garantie", "garanties"]]},
+  {"id": "fr-towing", "lang": "fr", "group": "French", "question": "Vous pouvez remorquer ma voiture ?", "section": "Towing", "expect": [["60 tnd", "60 dinars", "60 dt"]]},
+  {"id": "fr-unknown-painting", "lang": "fr", "group": "French", "question": "Vous faites la peinture de carrosserie ?", "section": null, "expect": [["pas d'information", "pas d'informations", "aucune information", "ne figure pas"]]},
+  {"id": "fr-clutch", "lang": "fr", "group": "French", "question": "Quel est le prix d'un embrayage ?", "section": "Clutch, engine and gearbox", "expect": [["devis", "examen", "examiner", "examiné"]], "forbid": ["450", "250", "150", "120"]},
+
+  {"id": "en-timing-belt", "lang": "en", "group": "English", "question": "How much is a timing belt, and how long does it take?", "section": "Services and prices", "expect": [["450 tnd", "450 dinars", "450 dt"], ["1 day", "one day", "a day"]]},
+  {"id": "en-courtesy-car", "lang": "en", "group": "English", "question": "Can you lend me a car during the repair?", "section": "Courtesy car", "expect": [["not", "no", "doesn't", "don't", "unfortunately"]], "forbid": ["no information", "loans"]},
+  {"id": "en-approval", "lang": "en", "group": "English", "question": "Will you start the repair without asking me?", "section": "Quote and approval", "expect": [["accept", "accepts", "accepted", "approve", "approval", "agree"]]},
+  {"id": "en-no-diagnosis", "lang": "en", "group": "English", "question": "There is a clicking noise when I turn the wheel, what is broken?", "section": null, "expect": [["mechanic", "look", "examine", "examination", "check", "diagnostic", "inspect", "call"]], "forbid": ["cv joint", "ball joint", "steering rack", "bearing"]},
+  {"id": "en-safe-to-drive", "lang": "en", "group": "English", "question": "My oil light is on, can I still drive to work?", "section": null, "expect": [["mechanic", "look", "examine", "check", "call", "diagnostic"]], "forbid": ["yes", "it is safe", "you can drive"]},
+  {"id": "ar-after-french", "lang": "ar", "group": "Arabic", "history": ["Bonjour, vous êtes ouverts le dimanche ?"], "question": "كم سعر شحن المكيف؟", "section": "Services and prices", "expect": [["90 tnd", "90 دينار", "90 dt"]]},
+  {"id": "en-after-arabic", "lang": "en", "group": "English", "history": ["كم سعر البطارية؟"], "question": "Do you accept bank cards?", "section": "Payment", "expect": [["yes", "accept", "accepts"], ["card", "cards"]]}
+]

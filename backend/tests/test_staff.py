@@ -34,8 +34,8 @@ class FakeQuery:
     async def answer(self, text):
         self.answers.append(text)
 
-    async def edit_message_text(self, text):
-        self.edited = text
+    async def edit_message_text(self, text, reply_markup=None):
+        self.edited, self.keyboard = text, reply_markup
 
 
 def tap(booking_desk, action, bot=None, chat_id=STAFF, booking_id=1):

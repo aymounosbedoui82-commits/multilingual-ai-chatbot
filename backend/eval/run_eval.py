@@ -1,11 +1,11 @@
-"""Evaluate the assistant on eval/dataset.json with the real models.
+"""Evaluate the assistant with the real models: eval/dataset.json (clinic) or eval/dataset_<business>.json.
 
 Run from the backend folder, with Ollama running:
     python eval/run_eval.py                    # retrieval + answers
     python eval/run_eval.py --retrieval-only   # fast, embedding model only
     python eval/run_eval.py --runs 3           # ask every question 3 times
 
-The full answers are written to eval/results/<model>.md
+The business is BUSINESS in .env. The full answers are written to eval/results/
 """
 
 from __future__ import annotations
@@ -23,24 +23,25 @@ EVAL_DIR = Path(__file__).resolve().parent
 sys.path[:0] = [str(EVAL_DIR.parent), str(EVAL_DIR)]
 
 from assistant import FALLBACK_REPLY, Assistant, detect_language  # noqa: E402
+from businesses import load_business  # noqa: E402
 from config import settings  # noqa: E402
 from llm import build_client  # noqa: E402
 from memory import ConversationStore  # noqa: E402
 from rag import KnowledgeBase, load_chunks  # noqa: E402
 from scoring import INVENTED_FACTS, forbidden_terms, invented_prices, missing_facts  # noqa: E402
 
-DATASET = EVAL_DIR / "dataset.json"
+DATASET = EVAL_DIR / ("dataset.json" if settings.business == "clinic" else f"dataset_{settings.business}.json")
 RESULTS_DIR = EVAL_DIR / "results"
 
 # French names that also appear in correct English answers
-PROPER_NAMES = ("Clinique Dentaire Yasmine", "Avenue de la République", "bulletin de soins")
+PROPER_NAMES = ("Clinique Dentaire Yasmine", "Avenue de la République", "bulletin de soins", "Garage Yasmine Auto", "Route de Monastir", "carte grise")
 
 
 # Small multilingual models sometimes slip a Russian, Korean or Chinese word into an answer
 FOREIGN_SCRIPT = re.compile(r"[\u0400-\u04ff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]+")
 LATIN_WORD = re.compile(r"[a-zà-ÿ]{3,}", re.IGNORECASE)
 HALF_LATIN_WORD = re.compile(r"[\u0621-\u064a][a-zA-Z]{1,2}(?![a-zA-Z])")  # "80 تND"
-LATIN_ALLOWED_IN_ARABIC = {"tnd", "cnam", "samu", "whatsapp", "clinique", "clinic", "dentaire", "yasmine", "contact", "example", "com"}
+LATIN_ALLOWED_IN_ARABIC = {"tnd", "cnam", "samu", "whatsapp", "clinique", "clinic", "dentaire", "yasmine", "contact", "example", "com", "garage", "auto"}
 
 
 def language_problem(reply: str, expected: str) -> str | None:
@@ -127,7 +128,7 @@ def write_report(rows: list[dict], lines: list[tuple[str, str]], models: str, ch
             out += ["", f"**{verdict}** ({answer['seconds']:.1f} s)", ""]
             out += [f"> {line}" for line in answer["reply"].splitlines()]
     RESULTS_DIR.mkdir(exist_ok=True)
-    report = RESULTS_DIR / f"{re.sub(r'[^a-zA-Z0-9.]+', '-', chat_model)}.md"  # ':' is not allowed on Windows
+    report = RESULTS_DIR / f"{re.sub(r'[^a-zA-Z0-9.]+', '-', chat_model)}{'' if settings.business == 'clinic' else '-' + settings.business}.md"  # ':' is not allowed on Windows
     report.write_text("\n".join(out) + "\n", encoding="utf-8")
     return report
 
@@ -139,7 +140,9 @@ async def evaluate(llm, runs: int = 1, retrieval_only: bool = False, k: int = se
     await kb.build()
     if kb.vectors is None:
         raise SystemExit("No embeddings, so retrieval cannot be measured. Start Ollama, then: ollama pull bge-m3")
-    assistant = Assistant(llm, kb, ConversationStore(":memory:"), settings.history_turns, k, settings.emergency_number)
+    business = load_business(settings.business)
+    number = business.safety.number or settings.emergency_number
+    assistant = Assistant(llm, kb, ConversationStore(":memory:"), settings.history_turns, k, number, business=business)
 
     rows = []
     for number, case in enumerate(cases, 1):
@@ -165,7 +168,7 @@ def main() -> None:
     else:
         chat_model, embed_model = settings.openai_model, settings.openai_embed_model
     models = f"{chat_model} + {embed_model}, top {args.k}, {args.runs} run(s)"
-    print(f"Evaluating {models}\n")
+    print(f"Evaluating {settings.business}: {models}\n")
 
     rows = asyncio.run(evaluate(build_client(settings), args.runs, args.retrieval_only, args.k))
     lines = summary(rows, args.k)

@@ -14,6 +14,7 @@ from telegram.error import NetworkError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from assistant import Assistant, create_assistant
+from businesses import load_business
 from config import settings
 from staff import CALLBACK_PATTERN, on_decision, watch_requests
 
@@ -23,15 +24,6 @@ log = logging.getLogger("telegram_bot")
 
 # Telegram's default timeouts (5 s) are too short on slow or unstable connections.
 TELEGRAM_TIMEOUT = 30.0
-
-WELCOME = (
-    "👋 Bonjour ! Hello! مرحبا!\n\n"
-    "I'm the virtual assistant of Clinique Dentaire Yasmine (demo).\n"
-    "Je suis l'assistant virtuel de la Clinique Dentaire Yasmine (démo).\n"
-    "أنا المساعد الافتراضي لعيادة ياسمين لطب الأسنان (نسخة تجريبية).\n\n"
-    "Ask me about opening hours, prices, insurance or appointments, in French, English or Arabic.\n"
-    "/reset starts a new conversation."
-)
 
 RESET_DONE = "🔄 New conversation. / Nouvelle conversation. / محادثة جديدة."
 
@@ -60,7 +52,7 @@ async def show_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text(WELCOME)
+    await update.message.reply_text(_assistant(context).business.welcome)
 
 
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -86,6 +78,7 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def main() -> None:
+    log.info("Business: %s", load_business(settings.business).name)
     if not settings.telegram_token:
         raise SystemExit("TELEGRAM_BOT_TOKEN is missing: add it to backend/.env")
     if settings.staff_chat_id and not settings.staff_chat_id.lstrip("-").isdigit():

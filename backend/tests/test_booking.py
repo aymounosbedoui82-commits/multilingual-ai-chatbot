@@ -5,8 +5,8 @@ from datetime import date, datetime, time
 
 import pytest
 
-from booking import HOURS, RAMADAN_HOURS, TUNIS, BookingDesk, parse_day, parse_phone, parse_time, wants_booking
-from emergency import CLINIC_PHONE
+from booking import TUNIS, BookingDesk, parse_day, parse_phone, parse_time, wants_booking
+from businesses.clinic import CLINIC_PHONE, HOURS, RAMADAN_HOURS
 from test_assistant import KNOWLEDGE, FakeLLM, make_assistant
 
 NOW = datetime(2026, 12, 23, 18, 0, tzinfo=TUNIS)

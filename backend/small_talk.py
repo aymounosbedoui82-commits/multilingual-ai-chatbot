@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from businesses.clinic import CLINIC
+
 _GREETINGS = {
     "ar": r"(?:السلام عليكم|سلام|مرحبا|اهلا(?: وسهلا)?|صباح الخير|مساء الخير|تحيه طيبه)",
     "fr": r"(?:bonjour|bonsoir|salut|coucou|bjr)(?: (?:madame|monsieur|à tous|docteur|ça va|comment allez-vous))*",
@@ -16,12 +18,6 @@ _THANKS = {
     "ar": r"(?:شكرا(?: جزيلا| لك| لكم)?|بارك الله فيك)",
     "fr": r"(?:ok |d'accord |parfait )?(?:merci)(?: (?:beaucoup|bien|à vous|bonne journée|au revoir))*",
     "en": r"(?:ok |great |perfect )?(?:thanks|thank you)(?: (?:a lot|so much|very much|bye))*",
-}
-# Edit these with SYSTEM_PROMPT when you adapt the assistant to another business.
-_GREETING_REPLIES = {
-    "ar": "مرحبا بك في عيادة ياسمين لطب الأسنان! كيف يمكنني مساعدتك؟ يمكنك أن تسألني عن الأسعار أو أوقات العمل أو المواعيد أو التأمين.",
-    "fr": "Bonjour et bienvenue à la Clinique Dentaire Yasmine ! Comment puis-je vous aider ? Prix, horaires, rendez-vous, assurance : posez votre question.",
-    "en": "Hello and welcome to Clinique Dentaire Yasmine! How can I help you? You can ask about prices, opening hours, appointments or insurance.",
 }
 _THANKS_REPLIES = {
     "ar": "على الرحب والسعة! أنا هنا إن كان لديك سؤال آخر.",
@@ -36,10 +32,10 @@ def _clean(text: str) -> str:
     return " ".join(re.sub(r"[^\w' \-]", " ", text).split())  # punctuation and emoji
 
 
-def small_talk_reply(text: str) -> str | None:
+def small_talk_reply(text: str, greetings: dict[str, str] = CLINIC.greetings) -> str | None:
     """A reply when the whole message is a greeting or thanks. None when it contains a real question."""
     cleaned = _clean(text)
-    for patterns, replies in ((_GREETINGS, _GREETING_REPLIES), (_THANKS, _THANKS_REPLIES)):
+    for patterns, replies in ((_GREETINGS, greetings), (_THANKS, _THANKS_REPLIES)):
         for language, pattern in patterns.items():
             if re.fullmatch(pattern, cleaned):
                 return replies[language]
