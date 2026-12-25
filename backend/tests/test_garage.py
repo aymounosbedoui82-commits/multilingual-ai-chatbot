@@ -225,3 +225,19 @@ def test_the_evaluation_questions_match_the_knowledge_file():
 ])
 def test_danger_sentences_found_while_preparing_the_video(message, danger):
     assert is_emergency(message, GARAGE.safety) is danger
+
+
+def test_a_new_problem_replaces_an_unfinished_request():
+    """Found while filming: a request about smoke, left open, was saved for a customer who spoke of his brakes."""
+    booking_desk = desk()
+    chat(booking_desk, ["There is smoke coming from my engine, can I drive to you?"], language="en")
+    replies = chat(booking_desk, BOOKING["en"], language="en")
+    assert "Which day" in str(replies[0])
+    assert "noise when I brake" in str(booking_desk.to_notify()[0].details)
+
+
+def test_a_detail_with_a_day_is_not_a_new_request():
+    booking_desk = desk()
+    chat(booking_desk, ["My car makes a noise when I brake"], language="en")
+    chat(booking_desk, ["Saturday 9 am, the noise is loud"], language="en")
+    assert booking_desk._drafts["u1"][0].day and "when I brake" in str(booking_desk._drafts["u1"][0].details)

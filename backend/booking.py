@@ -401,6 +401,9 @@ class BookingDesk:
     def handle(self, user_id: str, text: str, language: str | None) -> Reply | None:
         """The next message of the booking, or None when the customer is not booking."""
         started = self.active(user_id)
+        if started and self._drafts[user_id][0].step in ("day", "time") and self._new_problem(text):
+            self.clear(user_id)  # He describes another problem instead of choosing a day: the old request is forgotten
+            started = False
         if not started and not wants_booking(text, self.business):
             return None
         draft = self._drafts[user_id][0] if started else Draft(language or ("fr" if _has(r"rdv|rendez", normalize(text)) else "en"))
@@ -436,6 +439,12 @@ class BookingDesk:
             return Reply(self._say(draft, "again_phone"))
         draft.phone, draft.step = phone, "confirm"
         return Reply(self._say(draft, "confirm"))
+
+    def _new_problem(self, text: str) -> bool:
+        n = normalize(text)
+        if not self.business.problem or not _has(self.business.problem, n) or not wants_booking(text, self.business):
+            return False
+        return not parse_day(n, self._now().date())[0] and not parse_time(n)
 
     def _field(self, draft: Draft, asked: Field, text: str) -> Reply:
         n = normalize(text)

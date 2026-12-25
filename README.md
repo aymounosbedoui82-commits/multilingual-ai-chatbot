@@ -41,7 +41,7 @@ flowchart LR
 - **Flutter app**: chat UI with right-to-left display for Arabic, suggestions and conversation reset.
 - **Safety advice in the code**: pain or bleeding at the clinic, failing brakes, smoke or a fuel smell at the workshop. The advice is added even if the model forgets it or is offline.
 - **Greetings and thanks** get an instant fixed reply in the right language, without calling the model.
-- **Tested**: 274 backend tests run with a fake model, no API key needed.
+- **Tested**: 276 backend tests run with a fake model, no API key needed.
 - **Evaluated**: 24 questions for the clinic and 20 for the workshop, in Arabic, French and English, measure the real models (see [Evaluation](#evaluation)).
 
 ## Project structure

@@ -52,6 +52,7 @@ async def show_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    _assistant(context).reset(f"tg:{update.effective_user.id}")  # An unfinished request must not wait behind the welcome
     await update.message.reply_text(_assistant(context).business.welcome)
 
 
