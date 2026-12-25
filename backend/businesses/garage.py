@@ -68,8 +68,8 @@ _READY = (
 
 SAFETY = SafetyRules(
     signs=re.compile(
-        r"plus de freins?|\bfreins?\b.{0,25}(?:lâch|ne (?:marche|répond|fonctionne)|\bmous?\b)|ne freine (?:plus|pas)|\bfum[ée]e|\bfeu\b|odeur (?:d['’]essence|de brûl)|surchauff|moteur (?:qui )?chauffe|voyant (?:rouge|(?:d['’])?huile|de (?:frein|température))|direction.{0,20}bloqu"
-        r"|no brakes|\bbrakes?\b.{0,25}(?:fail|gone|soft|not work|don't work|doesn't work)|\bsmok(?:e|ing)\b|\bfire\b|smell of (?:fuel|petrol|gas|burning)|overheat|red (?:warning )?light|(?:oil|brake|temperature) (?:warning )?light|steering.{0,20}(?:lock|stuck)"
+        r"plus de freins?|\bfreins?\b.{0,25}(?:lâch|ne (?:marche|répond|fonctionne)|\bmous?\b|\bmolles?\b)|ne freine (?:plus|pas)|\bfum[ée]e|(?:moteur|voiture|capot)\s+fume\b|pneu.{0,15}(?:éclat|crev)|\bfeu\b|odeur (?:d['’]essence|de brûl)|surchauff|moteur (?:qui )?chauffe|voyant (?:rouge|(?:d['’])?huile|de (?:frein|température))|(?:direction|volant).{0,20}bloqu"
+        r"|no brakes|\bbrakes?\b.{0,25}(?:fail|gone|soft|not work|don't work|doesn't work)|\bsmok(?:e|ing)\b|\bfire\b|smell of (?:fuel|petrol|gas|burning)|overheat|red (?:warning )?light|(?:oil|brake|temperature) (?:warning )?light|steering.{0,20}(?:lock|stuck)|tyre.{0,15}burst|tire.{0,15}(?:burst|blew)|burst tyre"
         r"|(?:ال)?فرامل.{0,20}(?:لا تعمل|لا تستجيب|لا تشتغل|معطلة)|(?:بدون|بلا) فرامل|دخان|رائحة (?:ال)?(?:بنزين|احتراق|حريق)|المحرك يسخن|سخونة المحرك|حرارة المحرك|(?:ال)?ضوء (?:ال)?(?:[أا]حمر|زيت|فرامل|حرارة)|المقود.{0,15}(?:عالق|لا يدور)",
         re.IGNORECASE,
     ),

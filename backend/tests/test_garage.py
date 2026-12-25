@@ -217,3 +217,11 @@ def test_the_evaluation_questions_match_the_knowledge_file():
         for group in case["expect"]:
             price = re.match(r"(\d+) tnd$", group[0])
             assert not price or f"{price[1]} TND" in knowledge, case["id"]
+
+
+@pytest.mark.parametrize("message, danger", [
+    ("Mon moteur fume", True), ("La pédale de frein est molle", True), ("Le volant est bloqué", True), ("Mon pneu a éclaté", True),
+    ("Je fume, je peux attendre dehors ?", False), ("Quel est le prix des freins ?", False),
+])
+def test_danger_sentences_found_while_preparing_the_video(message, danger):
+    assert is_emergency(message, GARAGE.safety) is danger
